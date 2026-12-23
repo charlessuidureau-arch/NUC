@@ -181,6 +181,7 @@ class ReactorView(context:Context):View(context) {
     private var oldX=0f
     private var oldY=0f
     private var pinch=0f
+    private var touchMoved=false
     var onPartSelected:((String)->Unit)?=null
     private val faces=ArrayList<Face3>()
     private val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
@@ -407,13 +408,13 @@ class ReactorView(context:Context):View(context) {
     private fun pinchDistance(e:MotionEvent):Float{val dx=e.getX(0)-e.getX(1);val dy=e.getY(0)-e.getY(1);return sqrt(dx*dx+dy*dy).coerceAtLeast(1f)}
     override fun onTouchEvent(e:MotionEvent):Boolean{
         when(e.actionMasked){
-            MotionEvent.ACTION_DOWN->{oldX=e.x;oldY=e.y;return true}
-            MotionEvent.ACTION_POINTER_DOWN->{if(e.pointerCount>1)pinch=pinchDistance(e);return true}
-            MotionEvent.ACTION_MOVE->{if(e.pointerCount>1){val d=pinchDistance(e);if(pinch>0f)zoom=(zoom*d/pinch).coerceIn(.55f,2.4f);pinch=d}
+            MotionEvent.ACTION_DOWN->{oldX=e.x;oldY=e.y;touchMoved=false;return true}
+            MotionEvent.ACTION_POINTER_DOWN->{if(e.pointerCount>1)pinch=pinchDistance(e);touchMoved=true;return true}
+            MotionEvent.ACTION_MOVE->{if(abs(e.x-oldX)+abs(e.y-oldY)>5f)touchMoved=true;if(e.pointerCount>1){val d=pinchDistance(e);if(pinch>0f)zoom=(zoom*d/pinch).coerceIn(.55f,2.4f);pinch=d}
                 else{yaw+=(e.x-oldX)*.008f;pitch=(pitch-(e.y-oldY)*.008f).coerceIn(-1.1f,1.1f)}
                 oldX=e.x;oldY=e.y;postInvalidateOnAnimation();return true}
             MotionEvent.ACTION_POINTER_UP->{pinch=0f;return true}
-            MotionEvent.ACTION_UP->{pinch=0f;hitTest(e.x,e.y);return true}
+            MotionEvent.ACTION_UP->{pinch=0f;if(!touchMoved)hitTest(e.x,e.y);return true}
         };return true
     }
 }
