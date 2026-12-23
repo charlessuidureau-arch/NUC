@@ -151,7 +151,7 @@ class MainActivity : Activity() {
                 "ARCHITECTURE : %s\nCHAUFFAGE : %.0f %%   |   TEMPÉRATURE IONIQUE MODÈLE : %.2e K\nRÉACTION : D + ³He → ⁴He + p + 18,3 MeV\nÉNERGIE : 3,6 MeV (He-4) + 14,7 MeV (proton)\nÉTAT : %s",
                 archNames[architecture],p*100,temp,if(running) "ÉVOLUTION PÉDAGOGIQUE" else "AU REPOS")
             if(running) status.setTextColor(Color.rgb(80,210,160))
-            handler.postDelayed(this,250)
+            handler.postDelayed(this,33)
         }
     }
     private fun label(s:String)=TextView(this).apply{text=s;setTextColor(Color.rgb(170,192,207));textSize=10f;setPadding(1,4,1,4)}
@@ -411,7 +411,7 @@ class ReactorView(context:Context):View(context) {
             MotionEvent.ACTION_POINTER_DOWN->{if(e.pointerCount>1)pinch=pinchDistance(e);return true}
             MotionEvent.ACTION_MOVE->{if(e.pointerCount>1){val d=pinchDistance(e);if(pinch>0f)zoom=(zoom*d/pinch).coerceIn(.55f,2.4f);pinch=d}
                 else{yaw+=(e.x-oldX)*.008f;pitch=(pitch-(e.y-oldY)*.008f).coerceIn(-1.1f,1.1f)}
-                oldX=e.x;oldY=e.y;invalidate();return true}
+                oldX=e.x;oldY=e.y;postInvalidateOnAnimation();return true}
             MotionEvent.ACTION_POINTER_UP->{pinch=0f;return true}
             MotionEvent.ACTION_UP->{pinch=0f;hitTest(e.x,e.y);return true}
         };return true
