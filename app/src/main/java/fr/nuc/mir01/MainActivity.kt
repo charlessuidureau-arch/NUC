@@ -1,6 +1,7 @@
 package fr.nuc.mir01
 
 import android.app.Activity
+import android.app.Dialog
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -74,7 +75,7 @@ class MainActivity : Activity() {
         val archRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER }
         for(i in 0..2) archRow.addView(button(archNames[i]) { architecture=i; reactor.setArchitecture(i); updateArchitecture() },LinearLayout.LayoutParams(0,44,1f))
         root.addView(archRow)
-        reactor=ReactorView(this).apply { onPartSelected={ id -> selectPart(id) } }
+        reactor=ReactorView(this).apply { onPartSelected={ id -> selectPart(id,true) } }
         root.addView(reactor,LinearLayout.LayoutParams(-1,(390*resources.displayMetrics.density).toInt()))
         val viewTools=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER }
         viewTools.addView(button("VUE COUPE") { reactor.cutaway=!reactor.cutaway; reactor.syncScene() },LinearLayout.LayoutParams(0,40,1f))
@@ -85,7 +86,7 @@ class MainActivity : Activity() {
         root.addView(label("COMPOSANTS — sélectionner pour inspecter"))
         val componentScroll=HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false }
         val componentRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
-        for(part in parts) componentRow.addView(button(part.title.uppercase()) { selectPart(part.id) })
+        for(part in parts) componentRow.addView(button(part.title.uppercase()) { selectPart(part.id,true) })
         componentScroll.addView(componentRow); root.addView(componentScroll,LinearLayout.LayoutParams(-1,48))
         val detailBox=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(10,8,10,8); setBackgroundColor(Color.rgb(16,28,40)) }
         detailTitle=TextView(this).apply { textSize=14f; setTextColor(Color.rgb(105,220,239)); setTypeface(null,1) }
@@ -132,10 +133,56 @@ class MainActivity : Activity() {
         reactor.invalidate()
     }
     override fun onBackPressed(){if(fullscreen)toggleFullscreen() else super.onBackPressed()}
-    private fun selectPart(id:String) {
+    private fun selectPart(id:String, showLarge:Boolean=false) {
         selected=id; val p=parts.first{it.id==id}
         detailTitle.text=p.title; detailText.text=p.description; physicsText.text=p.physics
         reactor.selected=id
+        if(showLarge) showPartDetails(p)
+    }
+    private fun showPartDetails(p:Part) {
+        val dialog=Dialog(this)
+        val panel=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            setPadding(24,28,24,24)
+            setBackgroundColor(Color.rgb(7,15,24))
+        }
+        val eyebrow=TextView(this).apply {
+            text="NUC / MIR-01     •     FICHE COMPOSANT"
+            textSize=11f; letterSpacing=.08f
+            setTextColor(Color.rgb(85,200,225))
+        }
+        val title=TextView(this).apply {
+            text=p.title; textSize=25f; setTypeface(null,1)
+            setTextColor(Color.rgb(115,225,245)); setPadding(0,22,0,18)
+        }
+        val descLabel=TextView(this).apply {
+            text="FONCTION ET RÔLE"; textSize=12f; setTypeface(null,1)
+            setTextColor(Color.rgb(235,170,75)); setPadding(0,8,0,8)
+        }
+        val desc=TextView(this).apply {
+            text=p.description; textSize=18f; setTextColor(Color.WHITE)
+            setLineSpacing(7f,1.08f)
+        }
+        val physicsLabel=TextView(this).apply {
+            text="PRINCIPE PHYSIQUE / INGÉNIERIE"; textSize=12f; setTypeface(null,1)
+            setTextColor(Color.rgb(235,170,75)); setPadding(0,28,0,8)
+        }
+        val physics=TextView(this).apply {
+            text=p.physics; textSize=16f; setTextColor(Color.rgb(185,205,220))
+            setLineSpacing(6f,1.05f)
+        }
+        val close=button("RETOUR À LA MODÉLISATION") { dialog.dismiss() }.apply {
+            textSize=13f; setPadding(12,12,12,12)
+        }
+        panel.addView(eyebrow); panel.addView(title); panel.addView(descLabel); panel.addView(desc)
+        panel.addView(physicsLabel); panel.addView(physics)
+        val spacer=View(this); panel.addView(spacer,LinearLayout.LayoutParams(1,0,1f))
+        panel.addView(close,LinearLayout.LayoutParams(-1,58))
+        dialog.setContentView(panel)
+        dialog.show()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setLayout(-1,-1)
+        dialog.window?.decorView?.systemUiVisibility=(View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY)
     }
     private fun updateArchitecture() {
         status.text=archNames[architecture]+"  •  "+archDescriptions[architecture]
@@ -180,8 +227,24 @@ class ReactorView(context:Context):View(context) {
     private var zoom=1f
     private var oldX=0f
     private var oldY=0f
+    private var downX=0f
+    private var downY=0f
     private var pinch=0f
     private var touchMoved=false
+    private var velocityX=0f
+    private var velocityY=0f
+    private var lastMoveTime=0L
+    private val inertia=object:Runnable {
+        override fun run() {
+            if(abs(velocityX)+abs(velocityY)<0.0008f)return
+            yaw+=velocityX
+            pitch=(pitch+velocityY).coerceIn(-1.1f,1.1f)
+            velocityX*=.91f
+            velocityY*=.91f
+            postInvalidateOnAnimation()
+            postDelayed(this,16)
+        }
+    }
     var onPartSelected:((String)->Unit)?=null
     private val faces=ArrayList<Face3>()
     private val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
@@ -408,13 +471,29 @@ class ReactorView(context:Context):View(context) {
     private fun pinchDistance(e:MotionEvent):Float{val dx=e.getX(0)-e.getX(1);val dy=e.getY(0)-e.getY(1);return sqrt(dx*dx+dy*dy).coerceAtLeast(1f)}
     override fun onTouchEvent(e:MotionEvent):Boolean{
         when(e.actionMasked){
-            MotionEvent.ACTION_DOWN->{oldX=e.x;oldY=e.y;touchMoved=false;return true}
+            MotionEvent.ACTION_DOWN->{removeCallbacks(inertia);velocityX=0f;velocityY=0f;oldX=e.x;oldY=e.y;downX=e.x;downY=e.y;lastMoveTime=System.nanoTime();touchMoved=false;return true}
             MotionEvent.ACTION_POINTER_DOWN->{if(e.pointerCount>1)pinch=pinchDistance(e);touchMoved=true;return true}
-            MotionEvent.ACTION_MOVE->{if(abs(e.x-oldX)+abs(e.y-oldY)>5f)touchMoved=true;if(e.pointerCount>1){val d=pinchDistance(e);if(pinch>0f)zoom=(zoom*d/pinch).coerceIn(.55f,2.4f);pinch=d}
-                else{yaw+=(e.x-oldX)*.008f;pitch=(pitch-(e.y-oldY)*.008f).coerceIn(-1.1f,1.1f)}
-                oldX=e.x;oldY=e.y;postInvalidateOnAnimation();return true}
+            MotionEvent.ACTION_MOVE->{
+                if(hypot(e.x-downX,e.y-downY)>8f)touchMoved=true
+                if(e.pointerCount>1){
+                    val d=pinchDistance(e)
+                    if(pinch>0f)zoom=(zoom*d/pinch).coerceIn(.55f,2.4f)
+                    pinch=d; velocityX=0f;velocityY=0f
+                } else {
+                    val dx=e.x-oldX;val dy=e.y-oldY
+                    yaw+=dx*.0095f
+                    val pitchDelta=-dy*.0095f
+                    pitch=(pitch+pitchDelta).coerceIn(-1.1f,1.1f)
+                    val now=System.nanoTime()
+                    val dt=((now-lastMoveTime)/1.0e9f).coerceIn(.008f,.05f)
+                    velocityX=(dx*.0095f/dt*.016f).coerceIn(-.12f,.12f)
+                    velocityY=(pitchDelta/dt*.016f).coerceIn(-.12f,.12f)
+                    lastMoveTime=now
+                }
+                oldX=e.x;oldY=e.y;postInvalidateOnAnimation();return true
+            }
             MotionEvent.ACTION_POINTER_UP->{pinch=0f;return true}
-            MotionEvent.ACTION_UP->{pinch=0f;if(!touchMoved)hitTest(e.x,e.y);return true}
+            MotionEvent.ACTION_UP->{pinch=0f;if(!touchMoved)hitTest(e.x,e.y) else post(inertia);return true}
         };return true
     }
 }
