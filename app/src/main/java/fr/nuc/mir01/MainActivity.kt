@@ -152,9 +152,10 @@ class ReactorView(context:Context):GLSurfaceView(context) {
     @Volatile var directOn=true
     @Volatile var selected="plasma"
     init {
-        // Demander explicitement un framebuffer RGBA avec tampon de profondeur.
-        // Certains pilotes mobiles choisissent sinon une configuration EGL
-        // sans profondeur adaptée, ce qui peut rendre la scène invisible.
+        // Dans un ScrollView, placer explicitement la surface OpenGL
+        // dans la couche média afin qu'Android la compose au-dessus du fond.
+        setZOrderMediaOverlay(true)
+        // Demander un framebuffer RGBA avec tampon de profondeur.
         setEGLContextClientVersion(2)
         setEGLConfigChooser(8, 8, 8, 8, 16, 0)
         holder.setFormat(PixelFormat.RGBA_8888)
