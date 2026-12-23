@@ -142,187 +142,121 @@ class MainActivity : Activity() {
     override fun onDestroy(){handler.removeCallbacks(tick);super.onDestroy()}
 }
 
-class ReactorView(context:Context):GLSurfaceView(context) {
-    private val scene=ReactorRenderer()
-    private var lastX=0f; private var lastY=0f; private var lastSpan=0f
+
+class ReactorView(context:Context):View(context) {
     @Volatile var cutaway=false
     @Volatile var exploded=false
     @Volatile var primaryOn=true
     @Volatile var secondaryOn=true
     @Volatile var directOn=true
     @Volatile var selected="plasma"
-    init {
-        // Dans un ScrollView, placer explicitement la surface OpenGL
-        // dans la couche média afin qu'Android la compose au-dessus du fond.
-        setZOrderMediaOverlay(true)
-        // Demander un framebuffer RGBA avec tampon de profondeur.
-        setEGLContextClientVersion(2)
-        setEGLConfigChooser(8, 8, 8, 8, 16, 0)
-        holder.setFormat(PixelFormat.RGBA_8888)
-        preserveEGLContextOnPause = true
-        setRenderer(scene)
-        renderMode = RENDERMODE_CONTINUOUSLY
-        setBackgroundColor(Color.rgb(7,12,19))
+    private var architecture=0
+    private var power=0f
+    private var phase=0f
+    private var yaw=.35f
+    private var pitch=.20f
+    private var lastX=0f
+    private var lastY=0f
+    private val p=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style=android.graphics.Paint.Style.STROKE; strokeWidth=2f }
+    private val fill=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style=android.graphics.Paint.Style.FILL }
+    init { setLayerType(View.LAYER_TYPE_SOFTWARE,null); setBackgroundColor(Color.rgb(7,12,19)) }
+    fun setState(v:Float,ph:Float){power=v;phase=ph;postInvalidateOnAnimation()}
+    fun setArchitecture(a:Int){architecture=a;invalidate()}
+    fun syncScene(){invalidate()}
+    fun requestRender(){invalidate()}
+    fun resetCamera(){yaw=.35f;pitch=.20f;invalidate()}
+    private fun color(r:Int,g:Int,b:Int,a:Int=255)=Color.argb(a,r,g,b)
+    private fun project(x:Float,y:Float,z:Float):android.graphics.PointF {
+        val cy=cos(yaw);val sy=sin(yaw);val cp=cos(pitch);val sp=sin(pitch)
+        val xx=x*cy-z*sy; val zz=x*sy+z*cy
+        val yy=y*cp-zz*sp; val depth=y*sp+zz*cp
+        val scale=width.coerceAtMost(height).toFloat()*.30f
+        val perspective=4.8f/(4.8f+depth*.20f)
+        return android.graphics.PointF(width*.5f+xx*scale*perspective,height*.49f-yy*scale*perspective)
     }
-    fun setState(p:Float,ph:Float){scene.power=p;scene.phase=ph}
-    fun setArchitecture(a:Int){scene.architecture=a}
-    fun syncScene(){scene.cutaway=cutaway;scene.exploded=exploded;scene.primaryOn=primaryOn;scene.secondaryOn=secondaryOn;scene.directOn=directOn}
-    fun resetCamera(){scene.yaw=.55f;scene.pitch=.25f;scene.zoom=5.8f}
-    override fun onTouchEvent(e:MotionEvent):Boolean {
+    private fun line(c:Canvas,a:FloatArray,b:FloatArray,col:Int,w:Float=2f){
+        val q=project(a[0],a[1],a[2]);val r=project(b[0],b[1],b[2]);p.color=col;p.strokeWidth=w;p.style=android.graphics.Paint.Style.STROKE;c.drawLine(q.x,q.y,r.x,r.y,p)
+    }
+    private fun ring(c:Canvas,R:Float,tube:Float,y:Float,col:Int,vertical:Boolean=false,segments:Int=120){
+        for(i in 0 until segments){
+            val a=2*PI*i/segments;val b=2*PI*(i+1)/segments
+            val x1=(R*cos(a)).toFloat();val z1=(R*sin(a)).toFloat()
+            val x2=(R*cos(b)).toFloat();val z2=(R*sin(b)).toFloat()
+            val yy1=if(vertical) (R*sin(a)).toFloat() else y
+            val yy2=if(vertical) (R*sin(b)).toFloat() else y
+            val xx1=if(vertical) 0f else x1;val zz1=if(vertical) 0f else z1
+            val xx2=if(vertical) 0f else x2;val zz2=if(vertical) 0f else z2
+            val q=project(xx1,yy1,zz1);val r=project(xx2,yy2,zz2)
+            p.color=col;p.strokeWidth= max(1f,tube*8f);p.style=android.graphics.Paint.Style.STROKE
+            c.drawLine(q.x,q.y,r.x,r.y,p)
+        }
+    }
+    private fun pipe(c:Canvas,pts:Array<FloatArray>,col:Int){
+        for(i in 0 until pts.size-1) line(c,pts[i],pts[i+1],col,5f)
+    }
+    override fun onDraw(c:Canvas){
+        super.onDraw(c)
+        c.drawColor(Color.rgb(7,12,19))
+        val cyan=color(40,190,235);val blue=color(35,110,220);val metal=color(125,155,180);val pale=color(185,210,225)
+        val orange=color(255,155,45);val dim=color(65,100,125,cutaway.not().let{if(it)255 else 90})
+        // Ground grid / reference axes
+        p.color=color(25,48,65);p.strokeWidth=1f
+        for(i in -3..3){line(c,floatArrayOf(i.toFloat(),-1.6f,-2f),floatArrayOf(i.toFloat(),-1.6f,2f),p.color,1f);line(c,floatArrayOf(-3f,-1.6f,i.toFloat()),floatArrayOf(3f,-1.6f,i.toFloat()),p.color,1f)}
+        if(architecture==0 || architecture==1){
+            ring(c,1.05f,.28f,0f,metal)
+            if(!cutaway) ring(c,1.40f,.13f,.0f,dim)
+            if(architecture==0){
+                for(i in 0 until 12){val a=2*PI*i/12;val x=(1.05*cos(a)).toFloat();val z=(1.05*sin(a)).toFloat()
+                    ringAt(c,x,z,.23f,.16f,blue)
+                }
+                for(i in 0 until 8){val a=2*PI*i/8;val x=(1.05*cos(a)).toFloat();val z=(1.05*sin(a)).toFloat();line(c,floatArrayOf(x,-.75f,z),floatArrayOf(x,.75f,z),cyan,5f)}
+            } else {
+                for(i in 0 until 8){val phase0=i*PI/4;var prev:FloatArray?=null
+                    for(j in 0..180){val t=j/180f*4f*PI;val pt=floatArrayOf((1.22*cos(t+phase0)).toFloat(),(-1.05+j/180f*2.1f),(.42*sin(t+phase0)).toFloat());if(prev!=null)line(c,prev!!,pt,color(55,185,225),3f);prev=pt}
+                }
+            }
+        } else {
+            // FRC: elongated cylindrical vessel, end-field coils and central plasma
+            cylinder(c,.72f,2.4f,metal)
+            ring(c,.73f,.12f,-1.15f,cyan);ring(c,.73f,.12f,1.15f,cyan)
+            ring(c,.88f,.07f,-.72f,blue);ring(c,.88f,.07f,.72f,blue)
+        }
+        // Glowing plasma core, represented as layered projected ellipses
+        val center=project(0f,0f,0f);val rx=width*.17f;val ry=height*.105f
+        fill.color=color(10,95,220,35);c.drawOval(center.x-rx,center.y-ry,center.x+rx,center.y+ry,fill)
+        p.style=android.graphics.Paint.Style.STROKE;p.color=color(40,155,255,190);p.strokeWidth=3f
+        c.drawOval(center.x-rx*.82f,center.y-ry*.68f,center.x+rx*.82f,center.y+ry*.68f,p)
+        p.color=color(110,205,255,170);p.strokeWidth=1.5f
+        c.drawOval(center.x-rx*.55f,center.y-ry*.40f,center.x+rx*.55f,center.y+ry*.40f,p)
+        for(i in 0 until 18){val a=2*PI*i/18+phase;val q=project((.48*cos(a)).toFloat(),(.12*sin(a*2)).toFloat(),(.48*sin(a)).toFloat());fill.color=orange;c.drawCircle(q.x,q.y,2.5f+power*2f,fill)}
+        // Heat extraction circuits and conversion train, drawn outside reactor
+        if(primaryOn) pipe(c,arrayOf(floatArrayOf(-1.25f,-.65f,0f),floatArrayOf(-1.85f,-.65f,0f),floatArrayOf(-1.85f,-1.35f,0f),floatArrayOf(-.65f,-1.35f,0f)),cyan)
+        if(secondaryOn) pipe(c,arrayOf(floatArrayOf(.2f,-1.35f,0f),floatArrayOf(1.0f,-1.35f,0f),floatArrayOf(1.75f,-1.35f,0f),floatArrayOf(1.75f,-.65f,0f),floatArrayOf(2.35f,-.65f,0f)),orange)
+        if(primaryOn) drawUnit(c,-1.85f,-1.05f,"P",cyan)
+        if(secondaryOn){drawUnit(c,1.75f,-.45f,"ÉCH",orange);drawUnit(c,2.35f,-.65f,"ALT",pale)}
+        if(directOn) pipe(c,arrayOf(floatArrayOf(0f,.35f,.7f),floatArrayOf(0f,.9f,1.0f),floatArrayOf(.65f,1.15f,1.0f)),color(255,205,80))
+        // Labels
+        fill.color=color(130,205,225);fill.textSize=11f;fill.typeface=android.graphics.Typeface.DEFAULT_BOLD
+        c.drawText(when(architecture){0->"TOKAMAK";1->"STELLARATOR";else->"FRC"},12f,18f,fill)
+        fill.textSize=9f;fill.typeface=android.graphics.Typeface.DEFAULT
+        c.drawText("PLASMA D–³He",12f,height-12f,fill)
+        c.drawText("Vue conceptuelle 3D • glisser pour tourner • pincer pour zoomer",12f,height-27f,fill)
+    }
+    private fun ringAt(c:Canvas,x:Float,z:Float,y:Float,r:Float,col:Int){
+        val q=project(x,y,z);p.color=col;p.strokeWidth=5f;p.style=android.graphics.Paint.Style.STROKE;c.drawCircle(q.x,q.y,max(4f,r*width*.15f),p)
+    }
+    private fun cylinder(c:Canvas,r:Float,len:Float,col:Int){
+        ring(c,r,.1f,-len/2,col,vertical=true);ring(c,r,.1f,len/2,col,vertical=true)
+        for(i in 0 until 12){val a=2*PI*i/12;val x=(r*cos(a)).toFloat();val z=(r*sin(a)).toFloat();line(c,floatArrayOf(x,-len/2,z),floatArrayOf(x,len/2,z),col,2f)}
+    }
+    private fun drawUnit(c:Canvas,x:Float,y:Float,label:String,col:Int){
+        val q=project(x,y,0f);p.color=col;p.strokeWidth=2f;p.style=android.graphics.Paint.Style.STROKE;c.drawRoundRect(q.x-17,q.y-13,q.x+17,q.y+13,4f,4f,p)
+        fill.color=Color.WHITE;fill.textSize=9f;fill.textAlign=android.graphics.Paint.Align.CENTER;c.drawText(label,q.x,q.y+3f,fill);fill.textAlign=android.graphics.Paint.Align.LEFT
+    }
+    override fun onTouchEvent(e:MotionEvent):Boolean{
         when(e.actionMasked){
-            MotionEvent.ACTION_DOWN->{lastX=e.x;lastY=e.y;lastSpan=0f;return true}
-            MotionEvent.ACTION_POINTER_DOWN->{lastSpan=span(e);return true}
-            MotionEvent.ACTION_MOVE->{
-                if(e.pointerCount>=2){val s=span(e);if(lastSpan>0)scene.zoom=(scene.zoom*lastSpan/s.coerceAtLeast(1f)).coerceIn(3f,10f);lastSpan=s}
-                else{scene.yaw+=(e.x-lastX)*.008f;scene.pitch=(scene.pitch+(e.y-lastY)*.008f).coerceIn(-1.3f,1.3f)}
-                lastX=e.x;lastY=e.y;return true
-            }
+            MotionEvent.ACTION_DOWN->{lastX=e.x;lastY=e.y;return true}
+            MotionEvent.ACTION_MOVE->{if(e.pointerCount==1){yaw+=(e.x-lastX)*.008f;pitch=(pitch+(e.y-lastY)*.006f).coerceIn(-1f,1f);invalidate()};lastX=e.x;lastY=e.y;return true}
         };return true
-    }
-    private fun span(e:MotionEvent):Float{val x=e.getX(0)-e.getX(1);val y=e.getY(0)-e.getY(1);return sqrt(x*x+y*y)}
-}
-
-private class ReactorRenderer:GLSurfaceView.Renderer {
-    @Volatile var power=0f; @Volatile var phase=0f; @Volatile var yaw=.55f; @Volatile var pitch=.25f; @Volatile var zoom=5.8f
-    @Volatile var architecture=0; @Volatile var cutaway=false; @Volatile var exploded=false
-    @Volatile var primaryOn=true; @Volatile var secondaryOn=true; @Volatile var directOn=true
-    private var program=0; private var pos=0; private var col=0; private var mvp=0
-    private val projection=FloatArray(16); private val view=FloatArray(16); private val model=FloatArray(16); private val vp=FloatArray(16); private val matrix=FloatArray(16)
-    private var meshes= mutableListOf<Mesh>(); private var builtKey=""
-    override fun onSurfaceCreated(gl:GL10?,config:EGLConfig?){
-        GLES20.glClearColor(.025f,.045f,.068f,1f);GLES20.glEnable(GLES20.GL_DEPTH_TEST);GLES20.glDepthFunc(GLES20.GL_LEQUAL);GLES20.glDisable(GLES20.GL_CULL_FACE);GLES20.glEnable(GLES20.GL_BLEND);GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA,GLES20.GL_ONE_MINUS_SRC_ALPHA)
-        val vs="attribute vec3 aPos; uniform mat4 uMvp; void main(){gl_Position=uMvp*vec4(aPos,1.0);gl_PointSize=4.0;}"
-        val fs="precision mediump float; uniform vec4 uColor; void main(){gl_FragColor=uColor;}"
-        program=link(vs,fs);pos=GLES20.glGetAttribLocation(program,"aPos");mvp=GLES20.glGetUniformLocation(program,"uMvp");col=GLES20.glGetUniformLocation(program,"uColor")
-        buildScene()
-    }
-    override fun onSurfaceChanged(gl:GL10?,w:Int,h:Int){GLES20.glViewport(0,0,w,h);Matrix.perspectiveM(projection,0,43f,w.toFloat()/h.coerceAtLeast(1),.1f,40f)}
-    override fun onDrawFrame(gl:GL10?){
-        val key="$architecture-$cutaway-$exploded-$primaryOn-$secondaryOn-$directOn"
-        if(key!=builtKey)buildScene()
-        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
-        Matrix.setLookAtM(view,0,0f,zoom*.38f,zoom,0f,0f,0f,0f,1f,0f)
-        Matrix.rotateM(view,0,pitch*57.2958f,1f,0f,0f);Matrix.rotateM(view,0,yaw*57.2958f,0f,1f,0f)
-        Matrix.multiplyMM(vp,0,projection,0,view,0);GLES20.glUseProgram(program)
-        for((i,mesh) in meshes.withIndex()){
-            Matrix.setIdentityM(model,0)
-            var color=mesh.color
-            if(mesh.tag=="plasma"){
-                val pulse=.86f+power*.14f+.10f*sin(phase*3f)
-                Matrix.scaleM(model,0,pulse,pulse,pulse)
-                color=floatArrayOf(.08f,.48f,1f,.45f+power*.45f)
-            }
-            if(mesh.tag=="particle"){
-                color=floatArrayOf(1f,.62f,.18f,.5f+.45f*abs(sin(phase*4f+i)))
-            }
-            Matrix.multiplyMM(matrix,0,vp,0,model,0)
-            GLES20.glUniformMatrix4fv(mvp,1,false,matrix,0);GLES20.glUniform4fv(col,1,color,0);mesh.draw(pos)
-        }
-    }
-    private fun buildScene(){
-        val m=mutableListOf<Mesh>()
-        val metal=floatArrayOf(.38f,.48f,.58f,1f);val dark=floatArrayOf(.15f,.23f,.31f,1f);val blue=floatArrayOf(.12f,.48f,.72f,.9f)
-        if(architecture==0){
-            m.add(Mesh.torus(1.05f,.28f,64,16,0f,.26f,.34f,.43f,.65f))
-            m.add(Mesh.torus(1.05f,.34f,64,10,0f,.18f,.32f,.42f,if(cutaway).18f else .9f))
-            for(i in 0 until 12){val a=2*PI*i/12; m.add(Mesh.sphere(.17f,12,10,.52f,.62f,.72f,1f).translated((1.05*cos(a)).toFloat(),0f,(1.05*sin(a)).toFloat()))}
-            for(i in 0 until 8){val a=2*PI*i/8;m.add(Mesh.torus(.30f,.065f,32,8,0f,.25f,.68f,.84f,1f).translated((1.05*cos(a)).toFloat(),0f,(1.05*sin(a)).toFloat()))}
-        }else if(architecture==1){
-            m.add(Mesh.torus(1.02f,.30f,64,16,0f,.24f,.34f,.45f,.68f))
-            m.add(Mesh.torus(1.02f,.36f,64,10,0f,.16f,.29f,.38f,if(cutaway).2f else .8f))
-            for(i in 0 until 8){m.add(Mesh.helix(1.18f,.42f,i*PI.toFloat()/4f,.12f,.68f,.82f,1f))}
-            for(i in 0 until 10){val a=2*PI*i/10;m.add(Mesh.sphere(.11f,10,8,.48f,.58f,.68f,1f).translated((1.15*cos(a)).toFloat(),0f,(1.15*sin(a)).toFloat()))}
-        }else{
-            m.add(Mesh.cylinder(.72f,2.5f,48,.25f,.34f,.43f,.7f))
-            m.add(Mesh.cylinder(.45f,1.8f,40,.08f,.32f,.62f,.5f,"plasma"))
-            m.add(Mesh.torus(.73f,.12f,48,10,-1.2f,.25f,.67f,.83f,1f))
-            m.add(Mesh.torus(.73f,.12f,48,10,1.2f,.25f,.67f,.83f,1f))
-            m.add(Mesh.torus(.9f,.06f,48,8,-.75f,.42f,.55f,.68f,1f));m.add(Mesh.torus(.9f,.06f,48,8,.75f,.42f,.55f,.68f,1f))
-            for(i in 0 until 8){val a=2*PI*i/8;m.add(Mesh.sphere(.12f,10,8,.4f,.65f,.82f,1f).translated((.92*cos(a)).toFloat(),0f,(.92*sin(a)).toFloat()))}
-        }
-        // plasma volume and animated field lines
-        if(architecture!=2)m.add(Mesh.sphere(.52f,24,18,.06f,.34f,.85f,.52f,"plasma"))
-        for(i in 0 until 6)m.add(Mesh.torus(1.28f,.012f,48,5,(i-2.5f)*.10f,.12f,.5f,.95f,.42f))
-        for(i in 0 until 28){val a=2*PI*i/28;val x=(.5*cos(a)).toFloat();val z=(.5*sin(a)).toFloat();m.add(Mesh.line(floatArrayOf(x,-.45f,z,x*.55f,.25f,z*.55f,x,.45f,z),floatArrayOf(1f,.68f,.24f,.8f),"particle"))}
-        // heat extraction: primary loop, exchanger, secondary loop, turbine and generator
-        if(primaryOn){
-            m.add(Mesh.pipe(listOf(floatArrayOf(-1.2f,-.7f,0f),floatArrayOf(-1.8f,-.7f,0f),floatArrayOf(-1.8f,-1.5f,0f),floatArrayOf(-.9f,-1.5f,0f)),floatArrayOf(.1f,.65f,.95f,1f)))
-            m.add(Mesh.sphere(.20f,14,10,.18f,.55f,.72f,1f).translated(-1.8f,-1.1f,0f))
-            m.add(Mesh.cylinder(.18f,.72f,24,.55f,.65f,.7f,1f).translated(0f,-1.5f,0f))
-        }
-        if(secondaryOn){
-            m.add(Mesh.pipe(listOf(floatArrayOf(.2f,-1.5f,0f),floatArrayOf(.9f,-1.5f,0f),floatArrayOf(1.8f,-1.5f,0f),floatArrayOf(1.8f,-.85f,0f),floatArrayOf(2.4f,-.85f,0f)),floatArrayOf(.95f,.48f,.16f,1f)))
-            m.add(Mesh.cylinder(.24f,.55f,24,.62f,.68f,.72f,1f).translated(1.8f,-.5f,0f))
-            m.add(Mesh.torus(.28f,.09f,24,8,-.85f,.8f,.68f,.34f,1f).translated(1.8f,0f,0f))
-            m.add(Mesh.cylinder(.18f,.5f,24,.48f,.58f,.68f,1f).translated(2.35f,-.85f,0f))
-        }
-        if(directOn){m.add(Mesh.pipe(listOf(floatArrayOf(0f,.35f,.85f),floatArrayOf(0f,.9f,1.15f),floatArrayOf(.6f,1.25f,1.15f)),floatArrayOf(.92f,.72f,.2f,1f)))}
-        // Blanket shell and divertor / support structures
-        if(!cutaway)m.add(Mesh.torus(1.42f,.13f,48,10,0f,.58f,.43f,.25f,.7f))
-        m.add(Mesh.torus(.82f,.07f,48,8,-.62f,.72f,.36f,.18f,1f))
-        for(i in 0 until 8){val a=2*PI*i/8;m.add(Mesh.line(floatArrayOf((1.1*cos(a)).toFloat(),-.8f,(1.1*sin(a)).toFloat(),(1.1*cos(a)).toFloat(),.8f,(1.1*sin(a)).toFloat()),metal))}
-        if(exploded){
-            m.add(Mesh.torus(1.65f,.12f,48,8,1.05f,.58f,.43f,.25f,.8f))
-            m.add(Mesh.torus(1.65f,.12f,48,8,-1.05f,.58f,.43f,.25f,.8f))
-        }
-        meshes=m;builtKey="$architecture-$cutaway-$exploded-$primaryOn-$secondaryOn-$directOn"
-    }
-    private fun link(v:String,f:String):Int{
-        fun shader(t:Int,s:String):Int{
-            val id=GLES20.glCreateShader(t)
-            GLES20.glShaderSource(id,s)
-            GLES20.glCompileShader(id)
-            val status=IntArray(1)
-            GLES20.glGetShaderiv(id,GLES20.GL_COMPILE_STATUS,status,0)
-            if(status[0]==0){
-                val log=GLES20.glGetShaderInfoLog(id)
-                android.util.Log.e("NUC-GL","Échec compilation shader: $log")
-                GLES20.glDeleteShader(id)
-                return 0
-            }
-            return id
-        }
-        val a=shader(GLES20.GL_VERTEX_SHADER,v)
-        val b=shader(GLES20.GL_FRAGMENT_SHADER,f)
-        if(a==0 || b==0) return 0
-        val p=GLES20.glCreateProgram()
-        GLES20.glAttachShader(p,a)
-        GLES20.glAttachShader(p,b)
-        GLES20.glBindAttribLocation(p,0,"aPos")
-        GLES20.glLinkProgram(p)
-        val status=IntArray(1)
-        GLES20.glGetProgramiv(p,GLES20.GL_LINK_STATUS,status,0)
-        if(status[0]==0){
-            android.util.Log.e("NUC-GL","Échec liaison programme: "+GLES20.glGetProgramInfoLog(p))
-            GLES20.glDeleteProgram(p)
-            return 0
-        }
-        return p
-    }
-}
-
-private class Mesh(private val data:FloatArray,val color:FloatArray,val tag:String="",private val mode:Int=GLES20.GL_TRIANGLES){
-    private val buffer:FloatBuffer=ByteBuffer.allocateDirect(data.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer().put(data).apply{position(0)}
-    fun draw(attribute:Int){GLES20.glEnableVertexAttribArray(attribute);GLES20.glVertexAttribPointer(attribute,3,GLES20.GL_FLOAT,false,0,buffer);GLES20.glDrawArrays(mode,0,data.size/3);GLES20.glDisableVertexAttribArray(attribute)}
-    fun translated(x:Float,y:Float,z:Float):Mesh{val d=data.copyOf();for(i in d.indices step 3){d[i]+=x;d[i+1]+=y;d[i+2]+=z};return Mesh(d,color,tag,mode)}
-    companion object{
-        fun sphere(r:Float,st:Int,sl:Int,red:Float,g:Float,b:Float,a:Float,tag:String=""):Mesh{
-            val d=ArrayList<Float>();for(y in 0 until st)for(x in 0 until sl){val p0=-PI/2+PI*y/st;val p1=-PI/2+PI*(y+1)/st;val t0=2*PI*x/sl;val t1=2*PI*(x+1)/sl
-                fun v(p:Double,t:Double){d.add((r*cos(p)*cos(t)).toFloat());d.add((r*sin(p)).toFloat());d.add((r*cos(p)*sin(t)).toFloat())}
-                v(p0,t0);v(p1,t0);v(p1,t1);v(p0,t0);v(p1,t1);v(p0,t1)}
-            return Mesh(d.toFloatArray(),floatArrayOf(red,g,b,a),tag)}
-        fun cylinder(r:Float,len:Float,n:Int,red:Float,g:Float,b:Float,a:Float,tag:String=""):Mesh{
-            val d=ArrayList<Float>();for(i in 0 until n){val t=2*PI*i/n;val u=2*PI*(i+1)/n;val x=(r*cos(t)).toFloat();val z=(r*sin(t)).toFloat();val X=(r*cos(u)).toFloat();val Z=(r*sin(u)).toFloat()
-                d.addAll(listOf(x,-len/2,z,x,len/2,z,X,len/2,Z,x,-len/2,z,X,len/2,Z,X,-len/2,Z))}
-            return Mesh(d.toFloatArray(),floatArrayOf(red,g,b,a),tag)}
-        fun torus(R:Float,r:Float,n:Int,m:Int,y:Float,red:Float,g:Float,b:Float,a:Float):Mesh{
-            val d=ArrayList<Float>();for(i in 0 until n)for(j in 0 until m){fun v(u:Double,q:Double){val rr=R+r*cos(q);d.add((rr*cos(u)).toFloat());d.add((y+r*sin(q)).toFloat());d.add((rr*sin(u)).toFloat())}
-                val u=2*PI*i/n;val U=2*PI*(i+1)/n;val q=2*PI*j/m;val Q=2*PI*(j+1)/m;v(u,q);v(U,q);v(U,Q);v(u,q);v(U,Q);v(u,Q)}
-            return Mesh(d.toFloatArray(),floatArrayOf(red,g,b,a))}
-        fun line(points:FloatArray,c:FloatArray,tag:String=""):Mesh=Mesh(points,c,tag,GLES20.GL_LINE_STRIP)
-        fun pipe(points:List<FloatArray>,c:FloatArray):Mesh{val d=ArrayList<Float>();for(i in 0 until points.size-1){d.addAll(points[i].toList());d.addAll(points[i+1].toList())};return Mesh(d.toFloatArray(),c,"",GLES20.GL_LINES)}
-        fun helix(r:Float,y:Float,a:Float,red:Float,g:Float,b:Float,alpha:Float):Mesh{val d=ArrayList<Float>();val n=360;for(i in 0 until n){val t=2*PI*i/n*2;val u=2*PI*(i+1)/n*2;val yy=-1.05+2.1*i/n;val Y=-1.05+2.1*(i+1)/n
-                d.addAll(listOf((r*cos(t+a)).toFloat(),yy.toFloat(),(r*sin(t+a)).toFloat(),(r*cos(u+a)).toFloat(),Y.toFloat(),(r*sin(u+a)).toFloat()))}
-            return Mesh(d.toFloatArray(),floatArrayOf(red,g,b,alpha),"",GLES20.GL_LINES)}
     }
 }
