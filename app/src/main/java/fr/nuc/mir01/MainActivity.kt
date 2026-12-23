@@ -73,7 +73,7 @@ class MainActivity : Activity() {
         reactor=ReactorView(this)
         root.addView(reactor,LinearLayout.LayoutParams(-1,(285*resources.displayMetrics.density).toInt()))
         val viewTools=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER }
-        viewTools.addView(button("VUE COUPE") { reactor.cutaway=!reactor.cutaway; reactor.requestRender() },LinearLayout.LayoutParams(0,40,1f))
+        viewTools.addView(button("VUE COUPE") { reactor.cutaway=!reactor.cutaway; reactor.syncScene() },LinearLayout.LayoutParams(0,40,1f))
         viewTools.addView(button("ÉCLATÉ") { reactor.exploded=!reactor.exploded; reactor.requestRender() },LinearLayout.LayoutParams(0,40,1f))
         viewTools.addView(button("REINITIALISER") { reactor.resetCamera() },LinearLayout.LayoutParams(0,40,1f))
         root.addView(viewTools)
@@ -153,7 +153,7 @@ class ReactorView(context:Context):GLSurfaceView(context) {
     init { setEGLContextClientVersion(2); setRenderer(scene); renderMode=RENDERMODE_CONTINUOUSLY; setBackgroundColor(Color.rgb(7,12,19)) }
     fun setState(p:Float,ph:Float){scene.power=p;scene.phase=ph}
     fun setArchitecture(a:Int){scene.architecture=a}
-    fun requestRender(){scene.cutaway=cutaway;scene.exploded=exploded;scene.primaryOn=primaryOn;scene.secondaryOn=secondaryOn;scene.directOn=directOn}
+    fun syncScene(){scene.cutaway=cutaway;scene.exploded=exploded;scene.primaryOn=primaryOn;scene.secondaryOn=secondaryOn;scene.directOn=directOn}
     fun resetCamera(){scene.yaw=.55f;scene.pitch=.25f;scene.zoom=5.8f}
     override fun onTouchEvent(e:MotionEvent):Boolean {
         when(e.actionMasked){
@@ -234,7 +234,7 @@ private class ReactorRenderer:GLSurfaceView.Renderer {
         // heat extraction: primary loop, exchanger, secondary loop, turbine and generator
         if(primaryOn){
             m.add(Mesh.pipe(listOf(floatArrayOf(-1.2f,-.7f,0f),floatArrayOf(-1.8f,-.7f,0f),floatArrayOf(-1.8f,-1.5f,0f),floatArrayOf(-.9f,-1.5f,0f)),floatArrayOf(.1f,.65f,.95f,1f)))
-            m.add(Mesh.sphere(.20f,14,10,-1.8f,-1.1f,0f,.18f,.55f,.72f,1f))
+            m.add(Mesh.sphere(.20f,14,10,.18f,.55f,.72f,1f).translated(-1.8f,-1.1f,0f))
             m.add(Mesh.cylinder(.18f,.72f,24,.55f,.65f,.7f,1f).translated(0f,-1.5f,0f))
         }
         if(secondaryOn){
