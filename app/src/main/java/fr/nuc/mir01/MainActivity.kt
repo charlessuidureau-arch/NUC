@@ -70,7 +70,7 @@ class MainActivity : Activity() {
         val archRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER }
         for(i in 0..2) archRow.addView(button(archNames[i]) { architecture=i; reactor.setArchitecture(i); updateArchitecture() },LinearLayout.LayoutParams(0,44,1f))
         root.addView(archRow)
-        reactor=ReactorView(this)
+        reactor=ReactorView(this).apply { onPartSelected={ id -> selectPart(id) } }
         root.addView(reactor,LinearLayout.LayoutParams(-1,(390*resources.displayMetrics.density).toInt()))
         val viewTools=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER }
         viewTools.addView(button("VUE COUPE") { reactor.cutaway=!reactor.cutaway; reactor.syncScene() },LinearLayout.LayoutParams(0,40,1f))
@@ -161,6 +161,7 @@ class ReactorView(context:Context):View(context) {
     private var oldX=0f
     private var oldY=0f
     private var pinch=0f
+    var onPartSelected:((String)->Unit)?=null
     private val faces=ArrayList<Face3>()
     private val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     private val textPaint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply{color=Color.CYAN;textSize=11f}
@@ -338,6 +339,31 @@ class ReactorView(context:Context):View(context) {
         textPaint.textSize=9f;textPaint.typeface=android.graphics.Typeface.DEFAULT
         c.drawText("Glisser : orbite • Pincer : zoom • Coupe / éclaté",12f,height-12f,textPaint)
     }
+    private fun hitTest(x:Float,y:Float){
+        var best=Float.MAX_VALUE
+        var hit="plasma"
+        for(f in faces){
+            val pts=f.points.map{project(it)}
+            val cx=pts.map{it.x}.average().toFloat()
+            val cy=pts.map{it.y}.average().toFloat()
+            val d=hypot(cx-x,cy-y)
+            if(d<best){best=d;hit=when(f.kind){
+                "plasma","plasma-end"->"plasma"
+                "magnets","poloidal","trim","formation","coil-cooling","solenoid"->"magnets"
+                "pump","pump-motor","coupling"->"pump"
+                "exchanger","exchanger-fins","tube-bundle"->"exchanger"
+                "secondary"->"secondary"
+                "turbine","turbine-casing"->"turbine"
+                "generator","alternator"->"generator"
+                "direct"->"direct"
+                "primary","valve","valve-handle"->"primary"
+                "heating","injector"->"heating"
+                "divertor"->"divertor"
+                else->"vessel"
+            }}
+        }
+        if(best<65f)onPartSelected?.invoke(hit)
+    }
     private fun pinchDistance(e:MotionEvent):Float{val dx=e.getX(0)-e.getX(1);val dy=e.getY(0)-e.getY(1);return sqrt(dx*dx+dy*dy).coerceAtLeast(1f)}
     override fun onTouchEvent(e:MotionEvent):Boolean{
         when(e.actionMasked){
@@ -346,7 +372,8 @@ class ReactorView(context:Context):View(context) {
             MotionEvent.ACTION_MOVE->{if(e.pointerCount>1){val d=pinchDistance(e);if(pinch>0f)zoom=(zoom*d/pinch).coerceIn(.55f,2.4f);pinch=d}
                 else{yaw+=(e.x-oldX)*.008f;pitch=(pitch-(e.y-oldY)*.008f).coerceIn(-1.1f,1.1f)}
                 oldX=e.x;oldY=e.y;invalidate();return true}
-            MotionEvent.ACTION_POINTER_UP,MotionEvent.ACTION_UP->{pinch=0f;return true}
+            MotionEvent.ACTION_POINTER_UP->{pinch=0f;return true}
+            MotionEvent.ACTION_UP->{pinch=0f;hitTest(e.x,e.y);return true}
         };return true
     }
 }
