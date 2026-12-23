@@ -42,7 +42,8 @@ class MainActivity : Activity() {
         status = label("SYSTÈME À L’ARRÊT  /  SIMULATION")
         root.addView(status)
         reactor = ReactorView(this)
-        root.addView(reactor, LinearLayout.LayoutParams(-1,0,1f))
+        val reactorHeight = (250 * resources.displayMetrics.density).toInt()
+        root.addView(reactor, LinearLayout.LayoutParams(-1, reactorHeight))
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0,4,0,4) }
         controls.addView(button("DÉMARRER") { running = true; status.text = "ALLUMAGE EN COURS"; status.setTextColor(Color.rgb(255,100,80)) })
         controls.addView(button("ARRÊT") { running = false; targetPower = 0.0; status.text = "ARRÊT DU RÉACTEUR"; status.setTextColor(Color.LTGRAY) })
