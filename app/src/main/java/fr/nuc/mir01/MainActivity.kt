@@ -1,7 +1,6 @@
 package fr.nuc.mir01
 
 import android.app.Activity
-import android.app.Dialog
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -41,9 +40,6 @@ private val parts = listOf(
 class MainActivity : Activity() {
     private lateinit var reactor: ReactorView
     private lateinit var status: TextView
-    private lateinit var detailTitle: TextView
-    private lateinit var detailText: TextView
-    private lateinit var physicsText: TextView
     private lateinit var metrics: TextView
     private var running=false
     private var targetPower=0.35f
@@ -75,7 +71,7 @@ class MainActivity : Activity() {
         val archRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER }
         for(i in 0..2) archRow.addView(button(archNames[i]) { architecture=i; reactor.setArchitecture(i); updateArchitecture() },LinearLayout.LayoutParams(0,44,1f))
         root.addView(archRow)
-        reactor=ReactorView(this).apply { onPartSelected={ id -> selectPart(id,true) } }
+        reactor=ReactorView(this).apply { onPartSelected={ id -> selectPart(id,false) } }
         root.addView(reactor,LinearLayout.LayoutParams(-1,(390*resources.displayMetrics.density).toInt()))
         val viewTools=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER }
         viewTools.addView(button("VUE COUPE") { reactor.cutaway=!reactor.cutaway; reactor.syncScene() },LinearLayout.LayoutParams(0,40,1f))
@@ -88,12 +84,6 @@ class MainActivity : Activity() {
         val componentRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
         for(part in parts) componentRow.addView(button(part.title.uppercase()) { selectPart(part.id,true) })
         componentScroll.addView(componentRow); root.addView(componentScroll,LinearLayout.LayoutParams(-1,48))
-        val detailBox=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(10,8,10,8); setBackgroundColor(Color.rgb(16,28,40)) }
-        detailTitle=TextView(this).apply { textSize=14f; setTextColor(Color.rgb(105,220,239)); setTypeface(null,1) }
-        detailText=TextView(this).apply { textSize=12f; setTextColor(Color.rgb(220,230,238)); setPadding(0,5,0,4) }
-        physicsText=TextView(this).apply { textSize=11f; setTextColor(Color.rgb(160,190,205)) }
-        detailBox.addView(detailTitle); detailBox.addView(detailText); detailBox.addView(physicsText)
-        root.addView(detailBox)
         root.addView(label("CIRCUITS ET CONVERSION"))
         val circuitRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
         circuitRow.addView(button("PRIMAIRE ON/OFF") { primaryOn=!primaryOn; reactor.primaryOn=primaryOn },LinearLayout.LayoutParams(0,42,1f))
@@ -134,55 +124,9 @@ class MainActivity : Activity() {
     }
     override fun onBackPressed(){if(fullscreen)toggleFullscreen() else super.onBackPressed()}
     private fun selectPart(id:String, showLarge:Boolean=false) {
-        selected=id; val p=parts.first{it.id==id}
-        detailTitle.text=p.title; detailText.text=p.description; physicsText.text=p.physics
-        reactor.selected=id
-        if(showLarge) showPartDetails(p)
-    }
-    private fun showPartDetails(p:Part) {
-        val dialog=Dialog(this)
-        val panel=LinearLayout(this).apply {
-            orientation=LinearLayout.VERTICAL
-            setPadding(24,28,24,24)
-            setBackgroundColor(Color.rgb(7,15,24))
-        }
-        val eyebrow=TextView(this).apply {
-            text="NUC / MIR-01     •     FICHE COMPOSANT"
-            textSize=11f; letterSpacing=.08f
-            setTextColor(Color.rgb(85,200,225))
-        }
-        val title=TextView(this).apply {
-            text=p.title; textSize=25f; setTypeface(null,1)
-            setTextColor(Color.rgb(115,225,245)); setPadding(0,22,0,18)
-        }
-        val descLabel=TextView(this).apply {
-            text="FONCTION ET RÔLE"; textSize=12f; setTypeface(null,1)
-            setTextColor(Color.rgb(235,170,75)); setPadding(0,8,0,8)
-        }
-        val desc=TextView(this).apply {
-            text=p.description; textSize=18f; setTextColor(Color.WHITE)
-            setLineSpacing(7f,1.08f)
-        }
-        val physicsLabel=TextView(this).apply {
-            text="PRINCIPE PHYSIQUE / INGÉNIERIE"; textSize=12f; setTypeface(null,1)
-            setTextColor(Color.rgb(235,170,75)); setPadding(0,28,0,8)
-        }
-        val physics=TextView(this).apply {
-            text=p.physics; textSize=16f; setTextColor(Color.rgb(185,205,220))
-            setLineSpacing(6f,1.05f)
-        }
-        val close=button("RETOUR À LA MODÉLISATION") { dialog.dismiss() }.apply {
-            textSize=13f; setPadding(12,12,12,12)
-        }
-        panel.addView(eyebrow); panel.addView(title); panel.addView(descLabel); panel.addView(desc)
-        panel.addView(physicsLabel); panel.addView(physics)
-        val spacer=View(this); panel.addView(spacer,LinearLayout.LayoutParams(1,0,1f))
-        panel.addView(close,LinearLayout.LayoutParams(-1,58))
-        dialog.setContentView(panel)
-        dialog.show()
-        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-        dialog.window?.setLayout(-1,-1)
-        dialog.window?.decorView?.systemUiVisibility=(View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY)
+        selected=id
+        val p=parts.first{it.id==id}
+        reactor.setSelectedPart(p)
     }
     private fun updateArchitecture() {
         status.text=archNames[architecture]+"  •  "+archDescriptions[architecture]
@@ -219,6 +163,8 @@ class ReactorView(context:Context):View(context) {
     @Volatile var secondaryOn=true
     @Volatile var directOn=true
     @Volatile var selected="plasma"
+    private var selectedTitle="Plasma D–³He"
+    private var selectedDescription="Mélange deutérium–hélium 3 ionisé au cœur de la chambre."
     private var architecture=0
     private var power=0f
     private var phase=0f
@@ -251,6 +197,7 @@ class ReactorView(context:Context):View(context) {
     private val textPaint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply{color=Color.CYAN;textSize=11f}
     init { setLayerType(View.LAYER_TYPE_SOFTWARE,null);setBackgroundColor(Color.rgb(7,12,19));buildModel() }
     fun setState(v:Float,ph:Float){power=v;phase=ph;postInvalidateOnAnimation()}
+    fun setSelectedPart(p:Part){selected=p.id;selectedTitle=p.title;selectedDescription=p.description;postInvalidateOnAnimation()}
     fun setArchitecture(a:Int){architecture=a;buildModel();invalidate()}
     fun syncScene(){buildModel();invalidate()}
     fun requestRender(){buildModel();invalidate()}
@@ -406,14 +353,105 @@ class ReactorView(context:Context):View(context) {
         val l=(.38f+.62f*abs((nx*.35f+ny*.78f+nz*.5f)/n)).coerceIn(.22f,1f)
         return Color.rgb((Color.red(col)*l).toInt(),(Color.green(col)*l).toInt(),(Color.blue(col)*l).toInt())
     }
+    private fun partForKind(kind:String):String = when(kind) {
+        "plasma","plasma-end" -> "plasma"
+        "magnets","poloidal","trim","formation","coil-cooling","solenoid" -> "magnets"
+        "pump","pump-motor","coupling" -> "pump"
+        "exchanger","exchanger-fins","tube-bundle" -> "exchanger"
+        "secondary" -> "secondary"
+        "turbine","turbine-casing" -> "turbine"
+        "generator","alternator","generator-shaft" -> "generator"
+        "direct" -> "direct"
+        "primary","valve","valve-handle" -> "primary"
+        "heating","injector" -> "heating"
+        "divertor" -> "divertor"
+        "blanket","liner","vessel","ports","flange","bolts","support","cradle","baseplate","diagnostics","end-flange","tie-rods" -> "vessel"
+        else -> "vessel"
+    }
+    private fun gray(col:Int):Int {
+        val y=(.2126*Color.red(col)+.7152*Color.green(col)+.0722*Color.blue(col)).toInt().coerceIn(0,255)
+        return Color.rgb((y*.78f).toInt(),(y*.78f).toInt(),(y*.82f).toInt())
+    }
+    private fun vivid(col:Int):Int {
+        val r=(Color.red(col)*1.12f+28f).toInt().coerceIn(0,255)
+        val g=(Color.green(col)*1.12f+105f).toInt().coerceIn(0,255)
+        val b=(Color.blue(col)*1.10f+125f).toInt().coerceIn(0,255)
+        return Color.rgb(r,g,b)
+    }
+    private fun drawSelectionOverlay(c:Canvas, anchorX:Float, anchorY:Float, hasAnchor:Boolean) {
+        val density=resources.displayMetrics.density
+        val margin=12f*density
+        val boxH=94f*density
+        val boxTop=height-boxH-margin
+        val boxLeft=margin
+        val boxRight=width-margin
+        val accent=Color.rgb(48,218,255)
+        val anchorEndX=(boxRight-34f*density).coerceIn(boxLeft+24f*density,boxRight-18f*density)
+        if(hasAnchor) {
+            paint.style=android.graphics.Paint.Style.STROKE
+            paint.strokeCap=android.graphics.Paint.Cap.ROUND
+            paint.strokeWidth=5f*density
+            paint.color=Color.argb(75,48,218,255)
+            val glow=android.graphics.Path().apply{moveTo(anchorX,anchorY);lineTo(anchorEndX,boxTop)}
+            c.drawPath(glow,paint)
+            paint.strokeWidth=1.8f*density
+            paint.color=accent
+            c.drawPath(glow,paint)
+            paint.style=android.graphics.Paint.Style.FILL
+            c.drawCircle(anchorX,anchorY,4f*density,paint)
+        }
+        paint.style=android.graphics.Paint.Style.FILL
+        paint.color=Color.argb(242,10,25,37)
+        val rect=android.graphics.RectF(boxLeft,boxTop,boxRight,boxTop+boxH)
+        c.drawRoundRect(rect,12f*density,12f*density,paint)
+        paint.style=android.graphics.Paint.Style.STROKE
+        paint.strokeWidth=1.4f*density
+        paint.color=accent
+        c.drawRoundRect(rect,12f*density,12f*density,paint)
+        paint.style=android.graphics.Paint.Style.FILL
+        paint.color=accent
+        paint.textSize=13f*density
+        paint.typeface=android.graphics.Typeface.DEFAULT_BOLD
+        c.drawText(selectedTitle.uppercase(),boxLeft+13f*density,boxTop+23f*density,paint)
+        paint.color=Color.rgb(220,232,240)
+        paint.textSize=11f*density
+        paint.typeface=android.graphics.Typeface.DEFAULT
+        val maxWidth=boxRight-boxLeft-26f*density
+        val words=selectedDescription.replace("\\n"," ")
+        var line=StringBuilder()
+        var y=boxTop+44f*density
+        var lines=0
+        for(word in words.split(" ")) {
+            val candidate=if(line.isEmpty()) word else line.toString()+" "+word
+            if(paint.measureText(candidate)>maxWidth && line.isNotEmpty()) {
+                c.drawText(line.toString(),boxLeft+13f*density,y,paint)
+                y+=15f*density;lines++
+                line=StringBuilder(word)
+                if(lines>=2)break
+            } else { if(line.isNotEmpty())line.append(" ");line.append(word) }
+        }
+        if(lines<2 && line.isNotEmpty()) c.drawText(line.toString(),boxLeft+13f*density,y,paint)
+    }
     override fun onDraw(c:Canvas){
         super.onDraw(c);c.drawColor(Color.rgb(7,12,19))
         val ordered=faces.map{f->f to f.points.map{project(it)}}.sortedByDescending{it.second.map{p->p.z}.average()}
+        var selectedX=0f
+        var selectedY=0f
+        var selectedCount=0
         for((f,pts) in ordered){
             if(cutaway&&(f.kind=="vessel"||f.kind=="liner")&&pts.map{it.x}.average()<width*.5f)continue
             val path=android.graphics.Path();path.moveTo(pts[0].x,pts[0].y);for(i in 1 until pts.size)path.lineTo(pts[i].x,pts[i].y);path.close()
-            paint.style=android.graphics.Paint.Style.FILL;paint.color=lit(f.color,f);c.drawPath(path,paint)
-            paint.style=android.graphics.Paint.Style.STROKE;paint.strokeWidth=.55f;paint.color=Color.argb(65,220,235,245);c.drawPath(path,paint)
+            val isSelected=partForKind(f.kind)==selected
+            val cx=pts.map{it.x}.average().toFloat()
+            val cy=pts.map{it.y}.average().toFloat()
+            if(isSelected){selectedX+=cx;selectedY+=cy;selectedCount++}
+            paint.style=android.graphics.Paint.Style.FILL
+            paint.color=if(isSelected)vivid(lit(f.color,f)) else gray(lit(f.color,f))
+            c.drawPath(path,paint)
+            paint.style=android.graphics.Paint.Style.STROKE
+            if(isSelected){paint.strokeWidth=1.35f;paint.color=Color.argb(210,55,225,255)}
+            else {paint.strokeWidth=.5f;paint.color=Color.argb(42,220,230,238)}
+            c.drawPath(path,paint)
         }
         paint.style=android.graphics.Paint.Style.FILL
         fun flow(points:List<P3>,color:Int,enabled:Boolean,widthPx:Float){
@@ -442,6 +480,7 @@ class ReactorView(context:Context):View(context) {
         c.drawText(when(architecture){0->"TOKAMAK";1->"STELLARATOR";else->"FRC"}+" • GÉOMÉTRIE 3D",12f,18f,textPaint)
         textPaint.textSize=9f;textPaint.typeface=android.graphics.Typeface.DEFAULT
         c.drawText("Glisser : orbite • Pincer : zoom • Coupe / éclaté",12f,height-12f,textPaint)
+        drawSelectionOverlay(c,if(selectedCount>0)selectedX/selectedCount else width*.5f,if(selectedCount>0)selectedY/selectedCount else height*.35f,selectedCount>0)
     }
     private fun hitTest(x:Float,y:Float){
         var best=Float.MAX_VALUE
