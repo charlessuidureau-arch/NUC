@@ -166,6 +166,8 @@ class ReactorView(context:Context):View(context) {
     fun setArchitecture(a:Int){architecture=a;invalidate()}
     fun syncScene(){invalidate()}
     fun requestRender(){invalidate()}
+    fun onResume(){}
+    fun onPause(){}
     fun resetCamera(){yaw=.35f;pitch=.20f;invalidate()}
     private fun color(r:Int,g:Int,b:Int,a:Int=255)=Color.argb(a,r,g,b)
     private fun project(x:Float,y:Float,z:Float):android.graphics.PointF {
@@ -214,7 +216,7 @@ class ReactorView(context:Context):View(context) {
                 for(i in 0 until 8){val a=2*PI*i/8;val x=(1.05*cos(a)).toFloat();val z=(1.05*sin(a)).toFloat();line(c,floatArrayOf(x,-.75f,z),floatArrayOf(x,.75f,z),cyan,5f)}
             } else {
                 for(i in 0 until 8){val phase0=i*PI/4;var prev:FloatArray?=null
-                    for(j in 0..180){val t=j/180f*4f*PI;val pt=floatArrayOf((1.22*cos(t+phase0)).toFloat(),(-1.05+j/180f*2.1f),(.42*sin(t+phase0)).toFloat());if(prev!=null)line(c,prev!!,pt,color(55,185,225),3f);prev=pt}
+                    for(j in 0..180){val t=j/180f*4f*PI;val pt=floatArrayOf((1.22*cos(t+phase0)).toFloat(),(-1.05f+j/180f*2.1f),(.42*sin(t+phase0)).toFloat());if(prev!=null)line(c,prev!!,pt,color(55,185,225),3f);prev=pt}
                 }
             }
         } else {
