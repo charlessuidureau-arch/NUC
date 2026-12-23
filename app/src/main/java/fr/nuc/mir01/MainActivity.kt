@@ -145,7 +145,7 @@ private class ReactorRenderer : GLSurfaceView.Renderer {
         meshes.add(Mesh.torus(1.18f,.10f,64,12,2.25f,.18f,.22f,1f))
         meshes.add(Mesh.torus(.92f,.065f,64,10,0f,.42f,.52f,.95f))
         meshes.add(Mesh.torus(.92f,.065f,64,10,2.25f,.42f,.52f,.95f))
-        meshes.add(Mesh.sphere(.68f,32,24,0f,.0f,0f,1f,1f,1f))
+        meshes.add(Mesh.sphere(.68f,32,24,.08f,.25f,.42f,.28f))
         for(i in 0 until 8) meshes.add(Mesh.coil(1.42f,2.05f, .045f, i*PI.toFloat()/4f, .58f,.64f,.70f,1f))
         for(i in 0 until 12) meshes.add(Mesh.strut(1.28f,2.35f,i*PI.toFloat()/6f,.38f,.43f,.48f,1f))
     }
@@ -198,9 +198,9 @@ private class Mesh(private val data:FloatArray,val color:FloatArray,private val 
         fun torus(R:Float,r:Float,n:Int,m:Int,y:Float,red:Float,g:Float,b:Float,a:Float):Mesh {
             val d=ArrayList<Float>()
             for(i in 0 until n) for(j in 0 until m) {
-                fun v(u:Double,v:Double){val rr=R+r*cos(v);d.add((rr*cos(u)).toFloat());d.add((y+r*sin(v)).toFloat());d.add((rr*sin(u)).toFloat())}
-                val u=2*PI*i/n;val U=2*PI*(i+1)/n;val v=2*PI*j/m;val V=2*PI*(j+1)/m
-                v(u,v);v(U,v);v(U,V);v(u,v);v(U,V);v(u,V)
+                fun vertex(u:Double,ang:Double){val rr=R+r*cos(ang);d.add((rr*cos(u)).toFloat());d.add((y+r*sin(ang)).toFloat());d.add((rr*sin(u)).toFloat())}
+                val u=2*PI*i/n;val U=2*PI*(i+1)/n;val vv=2*PI*j/m;val V=2*PI*(j+1)/m
+                vertex(u,vv);vertex(U,vv);vertex(U,V);vertex(u,vv);vertex(U,V);vertex(u,V)
             }
             return Mesh(d.toFloatArray(),floatArrayOf(red,g,b,a))
         }
