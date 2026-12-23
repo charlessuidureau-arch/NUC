@@ -18,10 +18,27 @@ jobs:
       - uses: gradle/gradle-build-action@v3
         with:
           gradle-version: '8.9'
-      - name: Build debug APK
-        run: gradle assembleDebug
+      - name: Configure permanent Android signing key
+        env:
+          NUC_KEYSTORE_BASE64: ${{ secrets.NUC_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$NUC_KEYSTORE_BASE64" ]; then
+            echo "Missing GitHub Actions secret NUC_KEYSTORE_BASE64"
+            exit 1
+          fi
+          echo "$NUC_KEYSTORE_BASE64" | base64 --decode > app/nuc-release.jks
+      - name: Build signed release APK
+        env:
+          NUC_KEYSTORE_PASSWORD: ${{ secrets.NUC_KEYSTORE_PASSWORD }}
+          NUC_KEY_ALIAS: ${{ secrets.NUC_KEY_ALIAS }}
+          NUC_KEY_PASSWORD: ${{ secrets.NUC_KEY_PASSWORD }}
+        run: |
+          test -n "$NUC_KEYSTORE_PASSWORD"
+          test -n "$NUC_KEY_ALIAS"
+          test -n "$NUC_KEY_PASSWORD"
+          gradle assembleRelease
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: NUC-MIR01-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/release/app-release.apk
