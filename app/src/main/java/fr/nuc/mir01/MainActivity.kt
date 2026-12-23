@@ -84,8 +84,8 @@ class MainActivity : Activity() {
         componentScroll.addView(componentRow); root.addView(componentScroll,LinearLayout.LayoutParams(-1,48))
         val detailBox=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(10,8,10,8); setBackgroundColor(Color.rgb(16,28,40)) }
         detailTitle=TextView(this).apply { textSize=14f; setTextColor(Color.rgb(105,220,239)); setTypeface(null,1) }
-        detailText=TextView(this).apply { textSize=12f; setTextColor(Color.rgb(220,230,238); setPadding(0,5,0,4) }
-        physicsText=TextView(this).apply { textSize=11f; setTextColor(Color.rgb(160,190,205) }
+        detailText=TextView(this).apply { textSize=12f; setTextColor(Color.rgb(220,230,238)); setPadding(0,5,0,4) }
+        physicsText=TextView(this).apply { textSize=11f; setTextColor(Color.rgb(160,190,205)) }
         detailBox.addView(detailTitle); detailBox.addView(detailText); detailBox.addView(physicsText)
         root.addView(detailBox)
         root.addView(label("CIRCUITS ET CONVERSION"))
@@ -212,20 +212,20 @@ private class ReactorRenderer:GLSurfaceView.Renderer {
         if(architecture==0){
             m.add(Mesh.torus(1.05f,.28f,64,16,0f,.26f,.34f,.43f,.65f))
             m.add(Mesh.torus(1.05f,.34f,64,10,0f,.18f,.32f,.42f,if(cutaway).18f else .9f))
-            for(i in 0 until 12){val a=2*PI*i/12; m.add(Mesh.sphere(.17f,12,10,(1.05*cos(a)).toFloat(),.0f,(1.05*sin(a)).toFloat(),.52f,.62f,.72f,1f))}
+            for(i in 0 until 12){val a=2*PI*i/12; m.add(Mesh.sphere(.17f,12,10,.52f,.62f,.72f,1f).translated((1.05*cos(a)).toFloat(),0f,(1.05*sin(a)).toFloat()))}
             for(i in 0 until 8){val a=2*PI*i/8;m.add(Mesh.torus(.30f,.065f,32,8,0f,.25f,.68f,.84f,1f).translated((1.05*cos(a)).toFloat(),0f,(1.05*sin(a)).toFloat()))}
         }else if(architecture==1){
             m.add(Mesh.torus(1.02f,.30f,64,16,0f,.24f,.34f,.45f,.68f))
             m.add(Mesh.torus(1.02f,.36f,64,10,0f,.16f,.29f,.38f,if(cutaway).2f else .8f))
             for(i in 0 until 8){m.add(Mesh.helix(1.18f,.42f,i*PI.toFloat()/4f,.12f,.68f,.82f,1f))}
-            for(i in 0 until 10){val a=2*PI*i/10;m.add(Mesh.sphere(.11f,10,8,(1.15*cos(a)).toFloat(),0f,(1.15*sin(a)).toFloat(),.48f,.58f,.68f,1f))}
+            for(i in 0 until 10){val a=2*PI*i/10;m.add(Mesh.sphere(.11f,10,8,.48f,.58f,.68f,1f).translated((1.15*cos(a)).toFloat(),0f,(1.15*sin(a)).toFloat()))}
         }else{
             m.add(Mesh.cylinder(.72f,2.5f,48,.25f,.34f,.43f,.7f))
             m.add(Mesh.cylinder(.45f,1.8f,40,.08f,.32f,.62f,.5f,"plasma"))
             m.add(Mesh.torus(.73f,.12f,48,10,-1.2f,.25f,.67f,.83f,1f))
             m.add(Mesh.torus(.73f,.12f,48,10,1.2f,.25f,.67f,.83f,1f))
             m.add(Mesh.torus(.9f,.06f,48,8,-.75f,.42f,.55f,.68f,1f));m.add(Mesh.torus(.9f,.06f,48,8,.75f,.42f,.55f,.68f,1f))
-            for(i in 0 until 8){val a=2*PI*i/8;m.add(Mesh.sphere(.12f,10,8,(.92*cos(a)).toFloat(),0f,(.92*sin(a)).toFloat(),.4f,.65f,.82f,1f))}
+            for(i in 0 until 8){val a=2*PI*i/8;m.add(Mesh.sphere(.12f,10,8,.4f,.65f,.82f,1f).translated((.92*cos(a)).toFloat(),0f,(.92*sin(a)).toFloat()))}
         }
         // plasma volume and animated field lines
         if(architecture!=2)m.add(Mesh.sphere(.52f,24,18,.06f,.34f,.85f,.52f,"plasma"))
