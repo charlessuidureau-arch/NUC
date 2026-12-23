@@ -71,7 +71,7 @@ class MainActivity : Activity() {
         for(i in 0..2) archRow.addView(button(archNames[i]) { architecture=i; reactor.setArchitecture(i); updateArchitecture() },LinearLayout.LayoutParams(0,44,1f))
         root.addView(archRow)
         reactor=ReactorView(this)
-        root.addView(reactor,LinearLayout.LayoutParams(-1,(285*resources.displayMetrics.density).toInt()))
+        root.addView(reactor,LinearLayout.LayoutParams(-1,(390*resources.displayMetrics.density).toInt()))
         val viewTools=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER }
         viewTools.addView(button("VUE COUPE") { reactor.cutaway=!reactor.cutaway; reactor.syncScene() },LinearLayout.LayoutParams(0,40,1f))
         viewTools.addView(button("ÉCLATÉ") { reactor.exploded=!reactor.exploded; reactor.requestRender() },LinearLayout.LayoutParams(0,40,1f))
@@ -344,7 +344,7 @@ class ReactorView(context:Context):View(context) {
             MotionEvent.ACTION_DOWN->{oldX=e.x;oldY=e.y;return true}
             MotionEvent.ACTION_POINTER_DOWN->{if(e.pointerCount>1)pinch=pinchDistance(e);return true}
             MotionEvent.ACTION_MOVE->{if(e.pointerCount>1){val d=pinchDistance(e);if(pinch>0f)zoom=(zoom*d/pinch).coerceIn(.55f,2.4f);pinch=d}
-                else{yaw+=(e.x-oldX)*.008f;pitch=(pitch+(e.y-oldY)*.006f).coerceIn(-1.1f,1.1f)}
+                else{yaw+=(e.x-oldX)*.008f;pitch=(pitch-(e.y-oldY)*.008f).coerceIn(-1.1f,1.1f)}
                 oldX=e.x;oldY=e.y;invalidate();return true}
             MotionEvent.ACTION_POINTER_UP,MotionEvent.ACTION_UP->{pinch=0f;return true}
         };return true
