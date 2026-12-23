@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.graphics.Color
+import android.graphics.PixelFormat
 import android.view.Gravity
 import android.view.MotionEvent
 import android.opengl.GLSurfaceView
@@ -150,7 +151,18 @@ class ReactorView(context:Context):GLSurfaceView(context) {
     @Volatile var secondaryOn=true
     @Volatile var directOn=true
     @Volatile var selected="plasma"
-    init { setEGLContextClientVersion(2); setRenderer(scene); renderMode=RENDERMODE_CONTINUOUSLY; setBackgroundColor(Color.rgb(7,12,19)) }
+    init {
+        // Demander explicitement un framebuffer RGBA avec tampon de profondeur.
+        // Certains pilotes mobiles choisissent sinon une configuration EGL
+        // sans profondeur adaptée, ce qui peut rendre la scène invisible.
+        setEGLContextClientVersion(2)
+        setEGLConfigChooser(8, 8, 8, 8, 16, 0)
+        holder.setFormat(PixelFormat.RGBA_8888)
+        preserveEGLContextOnPause = true
+        setRenderer(scene)
+        renderMode = RENDERMODE_CONTINUOUSLY
+        setBackgroundColor(Color.rgb(7,12,19))
+    }
     fun setState(p:Float,ph:Float){scene.power=p;scene.phase=ph}
     fun setArchitecture(a:Int){scene.architecture=a}
     fun syncScene(){scene.cutaway=cutaway;scene.exploded=exploded;scene.primaryOn=primaryOn;scene.secondaryOn=secondaryOn;scene.directOn=directOn}
@@ -177,7 +189,7 @@ private class ReactorRenderer:GLSurfaceView.Renderer {
     private val projection=FloatArray(16); private val view=FloatArray(16); private val model=FloatArray(16); private val vp=FloatArray(16); private val matrix=FloatArray(16)
     private var meshes= mutableListOf<Mesh>(); private var builtKey=""
     override fun onSurfaceCreated(gl:GL10?,config:EGLConfig?){
-        GLES20.glClearColor(.025f,.045f,.068f,1f);GLES20.glEnable(GLES20.GL_DEPTH_TEST);GLES20.glEnable(GLES20.GL_BLEND);GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA,GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES20.glClearColor(.025f,.045f,.068f,1f);GLES20.glEnable(GLES20.GL_DEPTH_TEST);GLES20.glDepthFunc(GLES20.GL_LEQUAL);GLES20.glDisable(GLES20.GL_CULL_FACE);GLES20.glEnable(GLES20.GL_BLEND);GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA,GLES20.GL_ONE_MINUS_SRC_ALPHA)
         val vs="attribute vec3 aPos; uniform mat4 uMvp; void main(){gl_Position=uMvp*vec4(aPos,1.0);gl_PointSize=4.0;}"
         val fs="precision mediump float; uniform vec4 uColor; void main(){gl_FragColor=uColor;}"
         program=link(vs,fs);pos=GLES20.glGetAttribLocation(program,"aPos");mvp=GLES20.glGetUniformLocation(program,"uMvp");col=GLES20.glGetUniformLocation(program,"uColor")
@@ -188,7 +200,7 @@ private class ReactorRenderer:GLSurfaceView.Renderer {
         val key="$architecture-$cutaway-$exploded-$primaryOn-$secondaryOn-$directOn"
         if(key!=builtKey)buildScene()
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
-        Matrix.setLookAtM(view,0,0f,0f,zoom,0f,0f,0f,0f,1f,0f)
+        Matrix.setLookAtM(view,0,0f,zoom*.38f,zoom,0f,0f,0f,0f,1f,0f)
         Matrix.rotateM(view,0,pitch*57.2958f,1f,0f,0f);Matrix.rotateM(view,0,yaw*57.2958f,0f,1f,0f)
         Matrix.multiplyMM(vp,0,projection,0,view,0);GLES20.glUseProgram(program)
         for((i,mesh) in meshes.withIndex()){
@@ -255,8 +267,36 @@ private class ReactorRenderer:GLSurfaceView.Renderer {
         meshes=m;builtKey="$architecture-$cutaway-$exploded-$primaryOn-$secondaryOn-$directOn"
     }
     private fun link(v:String,f:String):Int{
-        fun shader(t:Int,s:String):Int{val id=GLES20.glCreateShader(t);GLES20.glShaderSource(id,s);GLES20.glCompileShader(id);return id}
-        val a=shader(GLES20.GL_VERTEX_SHADER,v);val b=shader(GLES20.GL_FRAGMENT_SHADER,f);val p=GLES20.glCreateProgram();GLES20.glAttachShader(p,a);GLES20.glAttachShader(p,b);GLES20.glLinkProgram(p);return p
+        fun shader(t:Int,s:String):Int{
+            val id=GLES20.glCreateShader(t)
+            GLES20.glShaderSource(id,s)
+            GLES20.glCompileShader(id)
+            val status=IntArray(1)
+            GLES20.glGetShaderiv(id,GLES20.GL_COMPILE_STATUS,status,0)
+            if(status[0]==0){
+                val log=GLES20.glGetShaderInfoLog(id)
+                android.util.Log.e("NUC-GL","Échec compilation shader: $log")
+                GLES20.glDeleteShader(id)
+                return 0
+            }
+            return id
+        }
+        val a=shader(GLES20.GL_VERTEX_SHADER,v)
+        val b=shader(GLES20.GL_FRAGMENT_SHADER,f)
+        if(a==0 || b==0) return 0
+        val p=GLES20.glCreateProgram()
+        GLES20.glAttachShader(p,a)
+        GLES20.glAttachShader(p,b)
+        GLES20.glBindAttribLocation(p,0,"aPos")
+        GLES20.glLinkProgram(p)
+        val status=IntArray(1)
+        GLES20.glGetProgramiv(p,GLES20.GL_LINK_STATUS,status,0)
+        if(status[0]==0){
+            android.util.Log.e("NUC-GL","Échec liaison programme: "+GLES20.glGetProgramInfoLog(p))
+            GLES20.glDeleteProgram(p)
+            return 0
+        }
+        return p
     }
 }
 
