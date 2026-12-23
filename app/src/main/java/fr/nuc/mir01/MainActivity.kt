@@ -5,9 +5,11 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.graphics.Color
+import android.graphics.Canvas
 import android.graphics.PixelFormat
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.View
 import android.opengl.GLSurfaceView
 import android.opengl.GLES20
 import android.opengl.Matrix
