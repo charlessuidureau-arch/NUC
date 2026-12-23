@@ -10,9 +10,6 @@ import android.graphics.PixelFormat
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
-import android.opengl.GLSurfaceView
-import android.opengl.GLES20
-import android.opengl.Matrix
 import android.content.Context
 import android.widget.*
 import java.nio.ByteBuffer
@@ -145,6 +142,9 @@ class MainActivity : Activity() {
 }
 
 
+private data class P3(val x:Float,val y:Float,val z:Float)
+private data class Face3(val points:List<P3>,val color:Int,val kind:String)
+
 class ReactorView(context:Context):View(context) {
     @Volatile var cutaway=false
     @Volatile var exploded=false
@@ -155,112 +155,150 @@ class ReactorView(context:Context):View(context) {
     private var architecture=0
     private var power=0f
     private var phase=0f
-    private var yaw=.35f
-    private var pitch=.20f
-    private var lastX=0f
-    private var lastY=0f
-    private val p=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style=android.graphics.Paint.Style.STROKE; strokeWidth=2f }
-    private val fill=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style=android.graphics.Paint.Style.FILL }
-    init { setLayerType(View.LAYER_TYPE_SOFTWARE,null); setBackgroundColor(Color.rgb(7,12,19)) }
+    private var yaw=.55f
+    private var pitch=.28f
+    private var zoom=1f
+    private var oldX=0f
+    private var oldY=0f
+    private var pinch=0f
+    private val faces=ArrayList<Face3>()
+    private val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private val textPaint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply{color=Color.CYAN;textSize=11f}
+    init { setLayerType(View.LAYER_TYPE_SOFTWARE,null);setBackgroundColor(Color.rgb(7,12,19));buildModel() }
     fun setState(v:Float,ph:Float){power=v;phase=ph;postInvalidateOnAnimation()}
-    fun setArchitecture(a:Int){architecture=a;invalidate()}
-    fun syncScene(){invalidate()}
-    fun requestRender(){invalidate()}
+    fun setArchitecture(a:Int){architecture=a;buildModel();invalidate()}
+    fun syncScene(){buildModel();invalidate()}
+    fun requestRender(){buildModel();invalidate()}
     fun onResume(){}
     fun onPause(){}
-    fun resetCamera(){yaw=.35f;pitch=.20f;invalidate()}
-    private fun color(r:Int,g:Int,b:Int,a:Int=255)=Color.argb(a,r,g,b)
-    private fun project(x:Float,y:Float,z:Float):android.graphics.PointF {
-        val cy=cos(yaw);val sy=sin(yaw);val cp=cos(pitch);val sp=sin(pitch)
-        val xx=x*cy-z*sy; val zz=x*sy+z*cy
-        val yy=y*cp-zz*sp; val depth=y*sp+zz*cp
-        val scale=width.coerceAtMost(height).toFloat()*.30f
-        val perspective=4.8f/(4.8f+depth*.20f)
-        return android.graphics.PointF(width*.5f+xx*scale*perspective,height*.49f-yy*scale*perspective)
-    }
-    private fun line(c:Canvas,a:FloatArray,b:FloatArray,col:Int,w:Float=2f){
-        val q=project(a[0],a[1],a[2]);val r=project(b[0],b[1],b[2]);p.color=col;p.strokeWidth=w;p.style=android.graphics.Paint.Style.STROKE;c.drawLine(q.x,q.y,r.x,r.y,p)
-    }
-    private fun ring(c:Canvas,R:Float,tube:Float,y:Float,col:Int,vertical:Boolean=false,segments:Int=120){
-        for(i in 0 until segments){
-            val a=2*PI*i/segments;val b=2*PI*(i+1)/segments
-            val x1=(R*cos(a)).toFloat();val z1=(R*sin(a)).toFloat()
-            val x2=(R*cos(b)).toFloat();val z2=(R*sin(b)).toFloat()
-            val yy1=if(vertical) (R*sin(a)).toFloat() else y
-            val yy2=if(vertical) (R*sin(b)).toFloat() else y
-            val xx1=if(vertical) 0f else x1;val zz1=if(vertical) 0f else z1
-            val xx2=if(vertical) 0f else x2;val zz2=if(vertical) 0f else z2
-            val q=project(xx1,yy1,zz1);val r=project(xx2,yy2,zz2)
-            p.color=col;p.strokeWidth= max(1f,tube*8f);p.style=android.graphics.Paint.Style.STROKE
-            c.drawLine(q.x,q.y,r.x,r.y,p)
+    fun resetCamera(){yaw=.55f;pitch=.28f;zoom=1f;invalidate()}
+    private fun face(a:P3,b:P3,c:P3,d:P3,col:Int,k:String){faces.add(Face3(listOf(a,b,c,d),col,k))}
+    private fun torus(R:Float,r:Float,y:Float,col:Int,k:String,major:Int=64,minor:Int=12,cut:Boolean=false,offset:Float=0f){
+        for(i in 0 until major){val t=2*PI*i/major;val tn=2*PI*(i+1)/major
+            if(cut && sin((t+tn)*.5)<0)continue
+            for(j in 0 until minor){val u=2*PI*j/minor;val un=2*PI*(j+1)/minor
+                fun v(a:Double,b:Double):P3 {val rr=R+offset+r*cos(b);return P3((rr*cos(a)).toFloat(),(y+r*sin(b)).toFloat(),(rr*sin(a)).toFloat())}
+                face(v(t,u),v(tn,u),v(tn,un),v(t,un),col,k)
+            }
         }
     }
-    private fun pipe(c:Canvas,pts:Array<FloatArray>,col:Int){
-        for(i in 0 until pts.size-1) line(c,pts[i],pts[i+1],col,5f)
+    private fun tube(path:List<P3>,r:Float,col:Int,k:String,sides:Int=8){
+        for(i in 0 until path.size-1){val a=path[i];val b=path[i+1];val dx=b.x-a.x;val dy=b.y-a.y;val dz=b.z-a.z
+            val l=sqrt(dx*dx+dy*dy+dz*dz).coerceAtLeast(.0001f)
+            val ux=-dy/l;val uy=dx/l;val uz=0f
+            val vx=dy*uz-dz*uy;val vy=dz*ux-dx*uz;val vz=dx*uy-dy*ux
+            for(s in 0 until sides){val q=2*PI*s/sides;val qn=2*PI*(s+1)/sides
+                fun ring(p:P3,t:Double)=P3(p.x+r*(ux*cos(t)+vx*sin(t)).toFloat(),p.y+r*(uy*cos(t)+vy*sin(t)).toFloat(),p.z+r*(uz*cos(t)+vz*sin(t)).toFloat())
+                face(ring(a,q),ring(b,q),ring(b,qn),ring(a,qn),col,k)
+            }
+        }
+    }
+    private fun cylinder(r:Float,len:Float,col:Int,k:String,cy:Float=0f,n:Int=48){
+        for(i in 0 until n){val a=2*PI*i/n;val b=2*PI*(i+1)/n
+            face(P3((r*cos(a)).toFloat(),cy-len/2,(r*sin(a)).toFloat()),P3((r*cos(b)).toFloat(),cy-len/2,(r*sin(b)).toFloat()),P3((r*cos(b)).toFloat(),cy+len/2,(r*sin(b)).toFloat()),P3((r*cos(a)).toFloat(),cy+len/2,(r*sin(a)).toFloat()),col,k)
+        }
+    }
+    private fun cube(x:Float,y:Float,z:Float,sx:Float,sy:Float,sz:Float,col:Int,k:String){
+        val x0=x-sx/2;val x1=x+sx/2;val y0=y-sy/2;val y1=y+sy/2;val z0=z-sz/2;val z1=z+sz/2
+        val a=P3(x0,y0,z0);val b=P3(x1,y0,z0);val c=P3(x1,y1,z0);val d=P3(x0,y1,z0);val e=P3(x0,y0,z1);val f=P3(x1,y0,z1);val g=P3(x1,y1,z1);val h=P3(x0,y1,z1)
+        face(a,b,c,d,col,k);face(e,h,g,f,col,k);face(a,e,f,b,col,k);face(d,c,g,h,col,k);face(a,d,h,e,col,k);face(b,f,g,c,col,k)
+    }
+    private fun buildModel(){
+        faces.clear()
+        val steel=Color.rgb(145,163,178);val silver=Color.rgb(195,207,218);val dark=Color.rgb(65,83,103)
+        val blue=Color.rgb(35,105,235);val copper=Color.rgb(190,105,55);val cyan=Color.rgb(35,185,225);val gold=Color.rgb(225,178,42)
+        if(architecture<2){
+            // Closed toroidal vacuum vessel with inner liner.
+            torus(1.02f,.30f,0f,steel,"vessel",72,16,cutaway)
+            torus(1.02f,.075f,0f,silver,"liner",72,10,cutaway,.24f)
+            if(architecture==0){
+                // Twelve individually meshed toroidal-field coils.
+                for(i in 0 until 12){val t=2*PI*i/12
+                    val path=(0..72).map{j->val u=2*PI*j/72;val rr=1.04+.48*cos(u);P3((rr*cos(t)).toFloat(),(.48*sin(u)).toFloat(),(rr*sin(t)).toFloat())}
+                    tube(path,.075f,blue,"magnets",10)
+                }
+                for(y in listOf(-.62f,-.34f,.34f,.62f))torus(1.43f,.075f,y,copper,"poloidal",64,10,cutaway)
+                cylinder(.23f,1.35f,dark,"solenoid")
+                for(y in listOf(-.83f,.83f))cylinder(.34f,.22f,gold,"injector",y)
+            }else{
+                // Non-planar modular helical coils wrapped around the torus.
+                for(k0 in 0 until 5){val ph=k0*2*PI/5
+                    val path=(0..480).map{j->val t=4*PI*j/480;val u=3*t+ph;val rr=1.30+.24*cos(u);P3((rr*cos(t)).toFloat(),(.24*sin(u)).toFloat(),(rr*sin(t)).toFloat())}
+                    tube(path,.09f,blue,"magnets",10)
+                }
+                for(y in listOf(-.78f,.78f))torus(1.06f,.085f,y,copper,"trim",64,10,cutaway)
+                for(i in 0..3)cube(-1.4f+i*.92f,-.92f,0f,.34f,.32f,.42f,gold,"heating")
+            }
+            for(i in 0 until 8){val t=2*PI*i/8;val x=(1.34*cos(t)).toFloat();val z=(1.34*sin(t)).toFloat()
+                cube(x,-.78f,z,.30f,.20f,.30f,dark,"divertor");cube(x,-1.02f,z,.38f,.12f,.38f,silver,"support")
+            }
+            for(i in 0 until 6){val t=2*PI*i/6;val x=(1.1*cos(t)).toFloat();val z=(1.1*sin(t)).toFloat()
+                tube(listOf(P3(x,.2f,z),P3(x*1.35f,.42f,z*1.35f),P3(x*1.5f,.68f,z*1.5f)),.08f,silver,"ports",10)
+            }
+        }else{
+            // FRC cylindrical chamber, end-field coils and axial injectors.
+            cylinder(.84f,2.75f,steel,"vessel",0f,64);cylinder(.68f,2.5f,dark,"liner",0f,64)
+            for(y in listOf(-1.08f,-.82f,.82f,1.08f))torus(.84f,.13f,y,blue,"formation",56,12)
+            for(y in listOf(-1.28f,1.28f)){cylinder(.48f,.20f,gold,"injector",y,40)
+                for(i in 0 until 8){val t=2*PI*i/8;tube(listOf(P3((.84*cos(t)).toFloat(),y,(.84*sin(t)).toFloat()),P3((1.08*cos(t)).toFloat(),y*1.1f,(1.08*sin(t)).toFloat())),.05f,silver,"end-support")}
+            }
+            for(y in listOf(-.56f,.56f))torus(.84f,.09f,y,copper,"trim",56,10)
+            cylinder(.48f,1.65f,Color.rgb(20,85,205),"plasma")
+            torus(.4f,.13f,-.78f,cyan,"plasma-end");torus(.4f,.13f,.78f,cyan,"plasma-end")
+        }
+        // Shared conceptual thermal conversion skid and independent pipe loops.
+        if(primaryOn){tube(listOf(P3(-1.25f,-.65f,0f),P3(-1.8f,-.65f,0f),P3(-1.8f,-1.15f,0f),P3(-.85f,-1.15f,0f)),.065f,cyan,"primary")
+            cube(-1.8f,-1.35f,0f,.42f,.32f,.42f,dark,"pump");cube(-.55f,-1.25f,0f,.52f,.62f,.60f,silver,"exchanger")}
+        if(secondaryOn){tube(listOf(P3(-.25f,-1.25f,0f),P3(.45f,-1.25f,0f),P3(1.05f,-1.25f,0f),P3(1.55f,-.75f,0f)),.065f,Color.rgb(255,140,35),"secondary")
+            cube(1.15f,-1.48f,0f,.55f,.35f,.55f,dark,"turbine");cylinder(.24f,.45f,gold,"generator",-1.5f,32)}
+        if(directOn)for(i in -1..1)tube(listOf(P3(i*.22f,.3f,.72f),P3(i*.34f,.75f,1.05f),P3(i*.48f,1.12f,1.2f)),.045f,gold,"direct")
+        for(i in -1..1)cube(i*.48f,1.02f,-1.35f,.26f,.34f,.30f,silver,"diagnostics")
+        if(exploded){
+            val moved=faces.map{f->val dy=when(f.kind){"magnets","poloidal","trim","formation"->if(f.points.map{it.y}.average()>0).35f else -.35f;"ports","injector"->.25f;else->0f}
+                Face3(f.points.map{P3(it.x,it.y+dy,it.z)},f.color,f.kind)}
+            faces.clear();faces.addAll(moved)
+        }
+    }
+    private data class Q(val x:Float,val y:Float,val z:Float)
+    private fun project(v:P3):Q{
+        val cy=cos(yaw);val sy=sin(yaw);val cp=cos(pitch);val sp=sin(pitch)
+        val x=v.x*cy-v.z*sy;val z=v.x*sy+v.z*cy;val y=v.y*cp-z*sp;val depth=v.y*sp+z*cp
+        val s=min(width,height)*.34f*zoom;val perspective=4.8f/(4.8f+depth*.16f)
+        return Q(width*.5f+x*s*perspective,height*.52f-y*s*perspective,depth)
+    }
+    private fun lit(col:Int,f:Face3):Int{
+        val a=f.points[0];val b=f.points[1];val c=f.points[2]
+        val ux=b.x-a.x;val uy=b.y-a.y;val uz=b.z-a.z;val vx=c.x-a.x;val vy=c.y-a.y;val vz=c.z-a.z
+        val nx=uy*vz-uz*vy;val ny=uz*vx-ux*vz;val nz=ux*vy-uy*vx;val n=sqrt(nx*nx+ny*ny+nz*nz).coerceAtLeast(.0001f)
+        val l=(.38f+.62f*abs((nx*.35f+ny*.78f+nz*.5f)/n)).coerceIn(.22f,1f)
+        return Color.rgb((Color.red(col)*l).toInt(),(Color.green(col)*l).toInt(),(Color.blue(col)*l).toInt())
     }
     override fun onDraw(c:Canvas){
-        super.onDraw(c)
-        c.drawColor(Color.rgb(7,12,19))
-        val cyan=color(40,190,235);val blue=color(35,110,220);val metal=color(125,155,180);val pale=color(185,210,225)
-        val orange=color(255,155,45);val dim=color(65,100,125,cutaway.not().let{if(it)255 else 90})
-        // Ground grid / reference axes
-        p.color=color(25,48,65);p.strokeWidth=1f
-        for(i in -3..3){line(c,floatArrayOf(i.toFloat(),-1.6f,-2f),floatArrayOf(i.toFloat(),-1.6f,2f),p.color,1f);line(c,floatArrayOf(-3f,-1.6f,i.toFloat()),floatArrayOf(3f,-1.6f,i.toFloat()),p.color,1f)}
-        if(architecture==0 || architecture==1){
-            ring(c,1.05f,.28f,0f,metal)
-            if(!cutaway) ring(c,1.40f,.13f,.0f,dim)
-            if(architecture==0){
-                for(i in 0 until 12){val a=2*PI*i/12;val x=(1.05*cos(a)).toFloat();val z=(1.05*sin(a)).toFloat()
-                    ringAt(c,x,z,.23f,.16f,blue)
-                }
-                for(i in 0 until 8){val a=2*PI*i/8;val x=(1.05*cos(a)).toFloat();val z=(1.05*sin(a)).toFloat();line(c,floatArrayOf(x,-.75f,z),floatArrayOf(x,.75f,z),cyan,5f)}
-            } else {
-                for(i in 0 until 8){val phase0=i*PI/4;var prev:FloatArray?=null
-                    for(j in 0..180){val t=j/180f*4f*PI;val pt=floatArrayOf((1.22*cos(t+phase0)).toFloat(),(-1.05f+j/180f*2.1f),(.42*sin(t+phase0)).toFloat());if(prev!=null)line(c,prev!!,pt,color(55,185,225),3f);prev=pt}
-                }
-            }
-        } else {
-            // FRC: elongated cylindrical vessel, end-field coils and central plasma
-            cylinder(c,.72f,2.4f,metal)
-            ring(c,.73f,.12f,-1.15f,cyan);ring(c,.73f,.12f,1.15f,cyan)
-            ring(c,.88f,.07f,-.72f,blue);ring(c,.88f,.07f,.72f,blue)
+        super.onDraw(c);c.drawColor(Color.rgb(7,12,19))
+        val ordered=faces.map{f->f to f.points.map{project(it)}}.sortedByDescending{it.second.map{p->p.z}.average()}
+        for((f,pts) in ordered){
+            if(cutaway&&(f.kind=="vessel"||f.kind=="liner")&&pts.map{it.x}.average()<width*.5f)continue
+            val path=android.graphics.Path();path.moveTo(pts[0].x,pts[0].y);for(i in 1 until pts.size)path.lineTo(pts[i].x,pts[i].y);path.close()
+            paint.style=android.graphics.Paint.Style.FILL;paint.color=lit(f.color,f);c.drawPath(path,paint)
+            paint.style=android.graphics.Paint.Style.STROKE;paint.strokeWidth=.55f;paint.color=Color.argb(65,220,235,245);c.drawPath(path,paint)
         }
-        // Glowing plasma core, represented as layered projected ellipses
-        val center=project(0f,0f,0f);val rx=width*.17f;val ry=height*.105f
-        fill.color=color(10,95,220,35);c.drawOval(center.x-rx,center.y-ry,center.x+rx,center.y+ry,fill)
-        p.style=android.graphics.Paint.Style.STROKE;p.color=color(40,155,255,190);p.strokeWidth=3f
-        c.drawOval(center.x-rx*.82f,center.y-ry*.68f,center.x+rx*.82f,center.y+ry*.68f,p)
-        p.color=color(110,205,255,170);p.strokeWidth=1.5f
-        c.drawOval(center.x-rx*.55f,center.y-ry*.40f,center.x+rx*.55f,center.y+ry*.40f,p)
-        for(i in 0 until 18){val a=2*PI*i/18+phase;val q=project((.48*cos(a)).toFloat(),(.12*sin(a*2)).toFloat(),(.48*sin(a)).toFloat());fill.color=orange;c.drawCircle(q.x,q.y,2.5f+power*2f,fill)}
-        // Heat extraction circuits and conversion train, drawn outside reactor
-        if(primaryOn) pipe(c,arrayOf(floatArrayOf(-1.25f,-.65f,0f),floatArrayOf(-1.85f,-.65f,0f),floatArrayOf(-1.85f,-1.35f,0f),floatArrayOf(-.65f,-1.35f,0f)),cyan)
-        if(secondaryOn) pipe(c,arrayOf(floatArrayOf(.2f,-1.35f,0f),floatArrayOf(1.0f,-1.35f,0f),floatArrayOf(1.75f,-1.35f,0f),floatArrayOf(1.75f,-.65f,0f),floatArrayOf(2.35f,-.65f,0f)),orange)
-        if(primaryOn) drawUnit(c,-1.85f,-1.05f,"P",cyan)
-        if(secondaryOn){drawUnit(c,1.75f,-.45f,"ÉCH",orange);drawUnit(c,2.35f,-.65f,"ALT",pale)}
-        if(directOn) pipe(c,arrayOf(floatArrayOf(0f,.35f,.7f),floatArrayOf(0f,.9f,1.0f),floatArrayOf(.65f,1.15f,1.0f)),color(255,205,80))
-        // Labels
-        fill.color=color(130,205,225);fill.textSize=11f;fill.typeface=android.graphics.Typeface.DEFAULT_BOLD
-        c.drawText(when(architecture){0->"TOKAMAK";1->"STELLARATOR";else->"FRC"},12f,18f,fill)
-        fill.textSize=9f;fill.typeface=android.graphics.Typeface.DEFAULT
-        c.drawText("PLASMA D–³He",12f,height-12f,fill)
-        c.drawText("Vue conceptuelle 3D • glisser pour tourner • pincer pour zoomer",12f,height-27f,fill)
+        paint.style=android.graphics.Paint.Style.FILL
+        for(i in 0 until 24){val t=2*PI*i/24+phase;val q=project(P3((.38*cos(t)).toFloat(),(.12*sin(t*2)).toFloat(),(.38*sin(t)).toFloat()))
+            paint.color=Color.argb(190,255,130,35);c.drawCircle(q.x,q.y,2f+power*2f,paint)}
+        textPaint.textSize=11f;textPaint.typeface=android.graphics.Typeface.DEFAULT_BOLD
+        c.drawText(when(architecture){0->"TOKAMAK";1->"STELLARATOR";else->"FRC"}+" • GÉOMÉTRIE 3D",12f,18f,textPaint)
+        textPaint.textSize=9f;textPaint.typeface=android.graphics.Typeface.DEFAULT
+        c.drawText("Glisser : orbite • Pincer : zoom • Coupe / éclaté",12f,height-12f,textPaint)
     }
-    private fun ringAt(c:Canvas,x:Float,z:Float,y:Float,r:Float,col:Int){
-        val q=project(x,y,z);p.color=col;p.strokeWidth=5f;p.style=android.graphics.Paint.Style.STROKE;c.drawCircle(q.x,q.y,max(4f,r*width*.15f),p)
-    }
-    private fun cylinder(c:Canvas,r:Float,len:Float,col:Int){
-        ring(c,r,.1f,-len/2,col,vertical=true);ring(c,r,.1f,len/2,col,vertical=true)
-        for(i in 0 until 12){val a=2*PI*i/12;val x=(r*cos(a)).toFloat();val z=(r*sin(a)).toFloat();line(c,floatArrayOf(x,-len/2,z),floatArrayOf(x,len/2,z),col,2f)}
-    }
-    private fun drawUnit(c:Canvas,x:Float,y:Float,label:String,col:Int){
-        val q=project(x,y,0f);p.color=col;p.strokeWidth=2f;p.style=android.graphics.Paint.Style.STROKE;c.drawRoundRect(q.x-17,q.y-13,q.x+17,q.y+13,4f,4f,p)
-        fill.color=Color.WHITE;fill.textSize=9f;fill.textAlign=android.graphics.Paint.Align.CENTER;c.drawText(label,q.x,q.y+3f,fill);fill.textAlign=android.graphics.Paint.Align.LEFT
-    }
+    private fun pinchDistance(e:MotionEvent):Float{val dx=e.getX(0)-e.getX(1);val dy=e.getY(0)-e.getY(1);return sqrt(dx*dx+dy*dy).coerceAtLeast(1f)}
     override fun onTouchEvent(e:MotionEvent):Boolean{
         when(e.actionMasked){
-            MotionEvent.ACTION_DOWN->{lastX=e.x;lastY=e.y;return true}
-            MotionEvent.ACTION_MOVE->{if(e.pointerCount==1){yaw+=(e.x-lastX)*.008f;pitch=(pitch+(e.y-lastY)*.006f).coerceIn(-1f,1f);invalidate()};lastX=e.x;lastY=e.y;return true}
+            MotionEvent.ACTION_DOWN->{oldX=e.x;oldY=e.y;return true}
+            MotionEvent.ACTION_POINTER_DOWN->{if(e.pointerCount>1)pinch=pinchDistance(e);return true}
+            MotionEvent.ACTION_MOVE->{if(e.pointerCount>1){val d=pinchDistance(e);if(pinch>0f)zoom=(zoom*d/pinch).coerceIn(.55f,2.4f);pinch=d}
+                else{yaw+=(e.x-oldX)*.008f;pitch=(pitch+(e.y-oldY)*.006f).coerceIn(-1.1f,1.1f)}
+                oldX=e.x;oldY=e.y;invalidate();return true}
+            MotionEvent.ACTION_POINTER_UP,MotionEvent.ACTION_UP->{pinch=0f;return true}
         };return true
     }
 }
