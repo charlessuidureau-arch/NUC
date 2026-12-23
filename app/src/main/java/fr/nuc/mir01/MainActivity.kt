@@ -49,6 +49,9 @@ class MainActivity : Activity() {
     private var phase=0f
     private var architecture=0
     private var selected="plasma"
+    private lateinit var mainRoot:LinearLayout
+    private lateinit var mainScroll:ScrollView
+    private var fullscreen=false
     private var primaryOn=true
     private var secondaryOn=true
     private var directOn=true
@@ -63,6 +66,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor=Color.rgb(7,12,19); window.navigationBarColor=Color.rgb(7,12,19)
         val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(7,12,19)); setPadding(12,6,12,8) }
+        mainRoot=root
         val header=TextView(this).apply { text="N U C   /   MIR-01     •     D–³He FUSION SYSTEMS"; setTextColor(Color.rgb(104,205,231)); textSize=12f; gravity=Gravity.CENTER_VERTICAL; letterSpacing=.045f }
         root.addView(header,LinearLayout.LayoutParams(-1,38))
         status=label("SIMULATION À L’ARRÊT  •  MODÈLE CONCEPTUEL")
@@ -76,6 +80,7 @@ class MainActivity : Activity() {
         viewTools.addView(button("VUE COUPE") { reactor.cutaway=!reactor.cutaway; reactor.syncScene() },LinearLayout.LayoutParams(0,40,1f))
         viewTools.addView(button("ÉCLATÉ") { reactor.exploded=!reactor.exploded; reactor.requestRender() },LinearLayout.LayoutParams(0,40,1f))
         viewTools.addView(button("REINITIALISER") { reactor.resetCamera() },LinearLayout.LayoutParams(0,40,1f))
+        viewTools.addView(button("PLEIN ÉCRAN") { toggleFullscreen() },LinearLayout.LayoutParams(0,40,1f))
         root.addView(viewTools)
         root.addView(label("COMPOSANTS — sélectionner pour inspecter"))
         val componentScroll=HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false }
@@ -109,9 +114,24 @@ class MainActivity : Activity() {
         root.addView(metrics)
         val caveat=TextView(this).apply { text="NOTE SCIENTIFIQUE — D–³He est une voie de fusion étudiée mais non démontrée comme source nette d'électricité. Les animations et consignes sont pédagogiques ; les circuits thermiques sont des options conceptuelles. Les réactions secondaires peuvent produire des neutrons."; setTextColor(Color.rgb(145,160,174)); textSize=10f; setPadding(2,7,2,2) }
         root.addView(caveat)
-        val scroll=ScrollView(this); scroll.addView(root); setContentView(scroll)
+        val scroll=ScrollView(this).apply { isFillViewport=true }; mainScroll=scroll; scroll.addView(root); setContentView(scroll)
         selectPart("plasma"); updateArchitecture(); handler.post(tick)
     }
+    private fun toggleFullscreen() {
+        fullscreen=!fullscreen
+        for(i in 0 until mainRoot.childCount){
+            val child=mainRoot.getChildAt(i)
+            if(child!==reactor)child.visibility=if(fullscreen) View.GONE else View.VISIBLE
+        }
+        mainRoot.setPadding(if(fullscreen)0 else 12,if(fullscreen)0 else 6,if(fullscreen)0 else 12,if(fullscreen)0 else 8)
+        val lp=reactor.layoutParams
+        lp.height=if(fullscreen) resources.displayMetrics.heightPixels else (390*resources.displayMetrics.density).toInt()
+        reactor.layoutParams=lp
+        mainScroll.isVerticalScrollBarEnabled=!fullscreen
+        window.decorView.systemUiVisibility=if(fullscreen) (View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY) else View.SYSTEM_UI_FLAG_VISIBLE
+        reactor.invalidate()
+    }
+    override fun onBackPressed(){if(fullscreen)toggleFullscreen() else super.onBackPressed()}
     private fun selectPart(id:String) {
         selected=id; val p=parts.first{it.id==id}
         detailTitle.text=p.title; detailText.text=p.description; physicsText.text=p.physics
