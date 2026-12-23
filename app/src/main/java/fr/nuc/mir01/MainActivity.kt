@@ -352,8 +352,28 @@ class ReactorView(context:Context):View(context) {
             paint.style=android.graphics.Paint.Style.STROKE;paint.strokeWidth=.55f;paint.color=Color.argb(65,220,235,245);c.drawPath(path,paint)
         }
         paint.style=android.graphics.Paint.Style.FILL
-        for(i in 0 until 24){val t=2*PI*i/24+phase;val q=project(P3((.38*cos(t)).toFloat(),(.12*sin(t*2)).toFloat(),(.38*sin(t)).toFloat()))
-            paint.color=Color.argb(190,255,130,35);c.drawCircle(q.x,q.y,2f+power*2f,paint)}
+        fun flow(points:List<P3>,color:Int,enabled:Boolean,widthPx:Float){
+            if(!enabled)return
+            val path=android.graphics.Path()
+            points.forEachIndexed{idx,p->val q=project(p);if(idx==0)path.moveTo(q.x,q.y) else path.lineTo(q.x,q.y)}
+            paint.style=android.graphics.Paint.Style.STROKE
+            paint.strokeCap=android.graphics.Paint.Cap.ROUND
+            paint.strokeWidth=widthPx*3f
+            paint.color=Color.argb(55,Color.red(color),Color.green(color),Color.blue(color))
+            c.drawPath(path,paint)
+            paint.strokeWidth=widthPx
+            paint.color=color
+            c.drawPath(path,paint)
+            paint.strokeWidth=2f
+            paint.color=Color.WHITE
+            paint.pathEffect=android.graphics.DashPathEffect(floatArrayOf(9f,13f),-phase*34f)
+            c.drawPath(path,paint)
+            paint.pathEffect=null
+            paint.style=android.graphics.Paint.Style.FILL
+        }
+        flow(listOf(P3(-1.25f,-.65f,0f),P3(-1.8f,-.65f,0f),P3(-1.8f,-1.15f,0f),P3(-.85f,-1.15f,0f)),Color.CYAN,primaryOn,7f)
+        flow(listOf(P3(-.25f,-1.25f,0f),P3(.45f,-1.25f,0f),P3(1.05f,-1.25f,0f),P3(1.55f,-.75f,0f)),Color.rgb(255,145,45),secondaryOn,7f)
+        if(directOn)flow(listOf(P3(-.25f,.3f,.72f),P3(0f,.72f,1.05f),P3(.25f,1.12f,1.2f)),Color.YELLOW,true,4f)
         textPaint.textSize=11f;textPaint.typeface=android.graphics.Typeface.DEFAULT_BOLD
         c.drawText(when(architecture){0->"TOKAMAK";1->"STELLARATOR";else->"FRC"}+" • GÉOMÉTRIE 3D",12f,18f,textPaint)
         textPaint.textSize=9f;textPaint.typeface=android.graphics.Typeface.DEFAULT
