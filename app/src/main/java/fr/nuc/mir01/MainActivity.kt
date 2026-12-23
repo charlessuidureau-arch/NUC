@@ -19,7 +19,7 @@ import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.*
 
-private data class Part(val id:String, val title:String, val description:String, val physics:String)
+data class Part(val id:String, val title:String, val description:String, val physics:String)
 private val parts = listOf(
     Part("plasma","Plasma D–³He","Mélange deutérium–hélium 3 ionisé au cœur de la chambre. Les collisions peuvent produire un noyau d’hélium 4 et un proton.","D + ³He → ⁴He (3,6 MeV) + p (14,7 MeV), soit 18,3 MeV par réaction. Les valeurs de température et de densité affichées sont des consignes de simulation, pas des performances démontrées."),
     Part("vessel","Chambre à vide","Enceinte étanche à très basse pression. Elle limite les interactions du plasma avec l’air et les surfaces matérielles.","Le plasma ne touche normalement pas les parois : son confinement est assuré par des champs magnétiques."),
