@@ -246,11 +246,59 @@ class ReactorView(context:Context):View(context) {
             cylinder(.48f,1.65f,Color.rgb(20,85,205),"plasma")
             torus(.4f,.13f,-.78f,cyan,"plasma-end");torus(.4f,.13f,.78f,cyan,"plasma-end")
         }
+        // Mechanical detail pass: port flanges, bolt heads, coil support rails and diagnostics.
+        if(architecture<2){
+            for(i in 0 until 6){
+                val t=2*PI*i/6
+                val x=(1.1*cos(t)).toFloat();val z=(1.1*sin(t)).toFloat()
+                // Flanged vacuum port collars and radial bolt pattern.
+                tube(listOf(P3(x*1.35f,.42f,z*1.35f),P3(x*1.43f,.48f,z*1.43f)),.135f,gold,"flange",12)
+                for(b in 0 until 8){
+                    val q=2*PI*b/8
+                    cube(x*1.47f+(.10*cos(q)).toFloat(),.48f+(.10*sin(q)).toFloat(),z*1.47f,.045f,.045f,.045f,dark,"bolts")
+                }
+            }
+            // Segmented structural cradle under the torus.
+            for(i in 0 until 12){
+                val t=2*PI*i/12;val x=(1.25*cos(t)).toFloat();val z=(1.25*sin(t)).toFloat()
+                cube(x,-1.18f,z,.22f,.34f,.22f,dark,"cradle")
+                cube(x,-1.37f,z,.38f,.10f,.32f,silver,"baseplate")
+            }
+            // Cooling manifolds and service rails around magnet assemblies.
+            for(y in listOf(-.52f,.52f)){
+                torus(1.62f,.035f,y,cyan,"coil-cooling",72,8,cutaway)
+            }
+        }else{
+            // FRC end flanges, tie rods and service ports.
+            for(y in listOf(-1.39f,1.39f)){
+                torus(.84f,.12f,y,silver,"end-flange",56,10)
+                for(b in 0 until 12){
+                    val t=2*PI*b/12
+                    cube((.84*cos(t)).toFloat(),y,(.84*sin(t)).toFloat(),.075f,.10f,.075f,gold,"bolts")
+                }
+            }
+            for(i in 0 until 8){
+                val t=2*PI*i/8;val x=(.95*cos(t)).toFloat();val z=(.95*sin(t)).toFloat()
+                tube(listOf(P3(x,-1.15f,z),P3(x*1.18f,0f,z*1.18f),P3(x,1.15f,z)),.045f,dark,"tie-rods")
+            }
+        }
         // Shared conceptual thermal conversion skid and independent pipe loops.
         if(primaryOn){tube(listOf(P3(-1.25f,-.65f,0f),P3(-1.8f,-.65f,0f),P3(-1.8f,-1.15f,0f),P3(-.85f,-1.15f,0f)),.065f,cyan,"primary")
-            cube(-1.8f,-1.35f,0f,.42f,.32f,.42f,dark,"pump");cube(-.55f,-1.25f,0f,.52f,.62f,.60f,silver,"exchanger")}
+            // Centrifugal pump casing, motor, coupling and exchanger shell with tube bundle.
+            cube(-1.8f,-1.35f,0f,.42f,.32f,.42f,dark,"pump")
+            cylinder(.19f,.46f,blue,"pump-motor",-1.62f,32)
+            tube(listOf(P3(-1.8f,-1.35f,0f),P3(-1.52f,-1.35f,0f)),.07f,gold,"coupling")
+            cube(-.55f,-1.25f,0f,.62f,.72f,.68f,silver,"exchanger")
+            for(i in 0..5)cube(-.78f+i*.09f,-1.25f,.36f,.035f,.58f,.08f,cyan,"exchanger-fins")
+            for(i in 0..3)tube(listOf(P3(-.78f,-1.48f+i*.14f,-.37f),P3(-.32f,-1.48f+i*.14f,-.37f)),.025f,gold,"tube-bundle")
+            tube(listOf(P3(-1.8f,-1.12f,0f),P3(-1.8f,-.98f,0f)),.08f,cyan,"valve")
+            cube(-1.8f,-.94f,0f,.20f,.06f,.20f,gold,"valve-handle")}
         if(secondaryOn){tube(listOf(P3(-.25f,-1.25f,0f),P3(.45f,-1.25f,0f),P3(1.05f,-1.25f,0f),P3(1.55f,-.75f,0f)),.065f,Color.rgb(255,140,35),"secondary")
-            cube(1.15f,-1.48f,0f,.55f,.35f,.55f,dark,"turbine");cylinder(.24f,.45f,gold,"generator",-1.5f,32)}
+            cube(1.15f,-1.48f,0f,.55f,.35f,.55f,dark,"turbine")
+            for(i in 0..5)cube(1.15f,-1.25f+i*.07f,0f,.48f,.025f,.48f,silver,"turbine-casing")
+            cylinder(.24f,.45f,gold,"generator",-1.5f,32)
+            tube(listOf(P3(1.15f,-1.48f,0f),P3(1.15f,-1.72f,0f),P3(.85f,-1.72f,0f)),.055f,gold,"generator-shaft")
+            cube(.72f,-1.72f,0f,.32f,.24f,.32f,blue,"alternator")}
         if(directOn)for(i in -1..1)tube(listOf(P3(i*.22f,.3f,.72f),P3(i*.34f,.75f,1.05f),P3(i*.48f,1.12f,1.2f)),.045f,gold,"direct")
         for(i in -1..1)cube(i*.48f,1.02f,-1.35f,.26f,.34f,.30f,silver,"diagnostics")
         if(exploded){
