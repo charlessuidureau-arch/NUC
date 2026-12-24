@@ -476,6 +476,54 @@ class ReactorView(context:Context):View(context) {
         flow(listOf(P3(-1.25f,-.65f,0f),P3(-1.8f,-.65f,0f),P3(-1.8f,-1.15f,0f),P3(-.85f,-1.15f,0f)),Color.CYAN,primaryOn,7f)
         flow(listOf(P3(-.25f,-1.25f,0f),P3(.45f,-1.25f,0f),P3(1.05f,-1.25f,0f),P3(1.55f,-.75f,0f)),Color.rgb(255,145,45),secondaryOn,7f)
         if(directOn)flow(listOf(P3(-.25f,.3f,.72f),P3(0f,.72f,1.05f),P3(.25f,1.12f,1.2f)),Color.YELLOW,true,4f)
+
+        // Animated illustrative plasma filaments, clipped to the open chamber view.
+        if(cutaway || architecture==2){
+            val pink=Color.rgb(255,45,158)
+            val dim=selected!="plasma" && selected!="vessel"
+            fun plasmaPoint(t:Double, strand:Int):P3 {
+                val wobble=.035*sin(9*t+phase*2+strand*.8)
+                return if(architecture==2) P3((.30*cos(t*2+strand)+wobble).toFloat(),(-.78+1.56*t/(2*PI)).toFloat(),(.30*sin(t*2+strand)).toFloat())
+                else {val r=1.02+.10*cos(strand*1.7+t*3+phase)+wobble
+                    P3((r*cos(t)).toFloat(),(.12*sin(t*4+strand+phase*2)).toFloat(),(r*sin(t)).toFloat())}
+            }
+            for (strand in 0..5){
+                val path=android.graphics.Path()
+                val start=if(architecture==2) 0.0 else 0.0
+                val end=if(architecture==2) 2*PI else if(cutaway) PI else 2*PI
+                for(i in 0..90){val t=start+(end-start)*i/90;val q=project(plasmaPoint(t,strand))
+                    if(i==0)path.moveTo(q.x,q.y) else path.lineTo(q.x,q.y)}
+                paint.style=android.graphics.Paint.Style.STROKE
+                paint.strokeCap=android.graphics.Paint.Cap.ROUND
+                val col=if(dim) Color.LTGRAY else pink
+                for(layer in 0..2){
+                    paint.strokeWidth=when(layer){0->15f;1->6f;else->1.8f}
+                    paint.color=Color.argb(when(layer){0->35;1->125;else->230},Color.red(col),Color.green(col),Color.blue(col))
+                    c.drawPath(path,paint)
+                }
+            }
+        }
+        if(secondaryOn){
+            // Visible cutaway rotor disks on turbine and alternator; illustrative rotation.
+            fun rotor(cx:Float,cy:Float,cz:Float,r:Float,kind:String){
+                val center=project(P3(cx,cy,cz))
+                val selectedRotor=selected==kind
+                val col=if(selectedRotor) Color.CYAN else Color.rgb(190,201,211)
+                paint.style=android.graphics.Paint.Style.STROKE
+                paint.strokeWidth=2f
+                for(i in 0 until 12){
+                    val a=2*PI*i/12+phase*5
+                    val p=project(P3(cx+(r*cos(a)).toFloat(),cy,cz+(r*sin(a)).toFloat()))
+                    val q=project(P3(cx+(r*.38*cos(a+.42)).toFloat(),cy,cz+(r*.38*sin(a+.42)).toFloat()))
+                    paint.color=col;c.drawLine(q.x,q.y,p.x,p.y,paint)
+                }
+                paint.style=android.graphics.Paint.Style.FILL
+                paint.color=if(selectedRotor) Color.CYAN else Color.GRAY
+                c.drawCircle(center.x,center.y,3f,paint)
+            }
+            rotor(1.15f,-1.03f,0f,.20f,"turbine")
+            rotor(.72f,-1.58f,0f,.13f,"generator")
+        }
         textPaint.textSize=11f;textPaint.typeface=android.graphics.Typeface.DEFAULT_BOLD
         c.drawText(when(architecture){0->"TOKAMAK";1->"STELLARATOR";else->"FRC"}+" • GÉOMÉTRIE 3D",12f,18f,textPaint)
         textPaint.textSize=9f;textPaint.typeface=android.graphics.Typeface.DEFAULT
